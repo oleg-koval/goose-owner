@@ -4,19 +4,30 @@ permissions:
   contents: read
 jobs:
   test:
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
-      - name: Validate layout and reproduce receipt drift
+      - name: Lint and check Python formatting
+        run: |
+          python3 -m venv "$RUNNER_TEMP/lint"
+          "$RUNNER_TEMP/lint/bin/pip" install --disable-pip-version-check ruff==0.17.6
+          "$RUNNER_TEMP/lint/bin/ruff" check --isolated --target-version py39 .
+          "$RUNNER_TEMP/lint/bin/ruff" format --isolated --check --target-version py39 .
+      - name: Check layout and shell syntax
         run: |
           /usr/bin/python3 install.py --check
-          /usr/bin/python3 tools/demo.py
-          for file in goose-owner integration schedule disable-schedule verify; do bash -n "$file"; done
-      - name: Test with isolated state and stand-in workers
+          for file in goose-owner integration schedule disable-schedule verify tools/check-package; do bash -n "$file"; done
+      - name: Verify stock Goose CLI 1.64.0 for Apple silicon
+        working-directory: ${{ runner.temp }}
         run: |
-          export HOME="$(mktemp -d)"
-          export GOOSE_OWNER_STATE="$HOME/state" PYTHONDONTWRITEBYTECODE=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
-          for suite in bridge control; do (cd "$suite" && /usr/bin/python3 -m unittest discover -q); done
+          test "$(uname -m)" = arm64
+          curl --fail --location --retry 3 --silent --show-error -o goose.tar.gz https://github.com/aaif-goose/goose/releases/download/v1.64.0/goose-aarch64-apple-darwin.tar.gz
+          echo 'ac65eeffd92a30e0efe35bcf49455ca62335d3e3b4c0e599ed985c4ee1889568  goose.tar.gz' | shasum -a 256 -c -
+          mkdir stock
+          tar -xzf goose.tar.gz -C stock ./goose
+          echo "$RUNNER_TEMP/stock" >> "$GITHUB_PATH"
+      - name: Check ZIP, receipt drift, isolated install, recipes and tests
+        run: tools/check-package 0.0.0 "$(mktemp -d)"

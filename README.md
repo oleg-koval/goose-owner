@@ -1,10 +1,26 @@
 ![Goose Owner — Still passing after that edit? Check the receipt.](docs/assets/social-card.png)
 
-# Goose Owner
+<p align="center"><img src="docs/assets/logo.svg" alt="" width="64" /></p>
+<h1 align="center">Goose Owner</h1>
+<p align="center"><strong>Know which checks still apply to the code in front of you.</strong></p>
+<p align="center">
+  <a href="https://github.com/oleg-koval/goose-owner/actions/workflows/checks.yml"><img src="https://github.com/oleg-koval/goose-owner/actions/workflows/checks.yml/badge.svg?branch=main" alt="Checks on main" /></a>
+  <a href="https://github.com/oleg-koval/goose-owner/releases/latest"><img src="https://img.shields.io/github/v/release/oleg-koval/goose-owner" alt="Latest release" /></a>
+</p>
 
-**Know which checks still apply to the code in front of you.** Goose Owner is a separate engineering profile for the Goose CLI. It records the Git tree behind a passing check and flags stale evidence when the tree changes.
+Goose Owner is a separate engineering profile for the Goose CLI. It records the Git tree behind a passing check and flags stale evidence when the tree changes.
 
 [Download](https://github.com/oleg-koval/goose-owner/releases/latest) · [Try the demo](#try-the-demo) · [Install](#install-in-a-new-profile) · [Commands](#a-normal-day) · [Safety](SECURITY.md) · [Controller guide](control/README.md)
+
+## Verify the download
+
+Download **both** `goose-owner-0.1.0.zip` and `goose-owner-0.1.0.zip.sha256` from [v0.1.0](https://github.com/oleg-koval/goose-owner/releases/tag/v0.1.0), not GitHub’s automatic source archives. In the folder containing both files, run:
+
+```bash
+shasum -a 256 -c goose-owner-0.1.0.zip.sha256 && unzip goose-owner-0.1.0.zip
+```
+
+Expect `goose-owner-0.1.0.zip: OK`. Stop on any mismatch. This checks file integrity, not the identity of the publisher. Open the extracted `goose-owner-0.1.0` folder for the demo.
 
 ## Try the demo
 
@@ -90,6 +106,12 @@ Foreground Codex delegation and overnight candidates require a compatible CLI at
 Run `./verify` on macOS and `ruff check --target-version py39 .` before proposing changes. The test suite includes intentional failing child commands; look for the suite and integration exit status. Test fixtures never need real model calls. The verification script prints its temporary home for inspection. Keep runtime files outside the source tree. No automated update or in-place migration is provided. To retire the profile, cancel pending plans, disable its schedule, check for active workers, then remove only matching launcher links and archive the Owner profile and private state separately. Stock Goose remains available.
 
 See [security and distribution notes](SECURITY.md) before sharing.
+
+## Contributing
+
+[Report a bug or suggest a workflow](https://github.com/oleg-koval/goose-owner/issues/new/choose) or follow the [contribution guide](CONTRIBUTING.md) and [Code of Conduct](CODE_OF_CONDUCT.md). Report vulnerabilities [privately](SECURITY.md).
+
+Created by [Oleg Koval](https://github.com/oleg-koval). This is an independent profile, not an official Goose distribution.
 
 ## License
 
