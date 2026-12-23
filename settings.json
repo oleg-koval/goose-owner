@@ -1,0 +1,43 @@
+{
+  "schema": 1,
+  "goose": {
+    "GOOSE_MODE": "smart_approve",
+    "GOOSE_TELEMETRY_ENABLED": false,
+    "GOOSE_THINKING_EFFORT": "medium",
+    "extensions": {
+      "developer": {
+        "type": "builtin",
+        "name": "developer",
+        "enabled": true,
+        "bundled": true,
+        "description": "Local development tools"
+      }
+    }
+  },
+  "hooks": true,
+  "commands": [
+    "audit",
+    "build",
+    "contribute",
+    "finish",
+    "fix",
+    "improve",
+    "morning",
+    "overnight",
+    "polish",
+    "queue",
+    "research",
+    "resume",
+    "retro",
+    "review",
+    "ship"
+  ],
+  "roles": [
+    "owner-builder",
+    "owner-critic",
+    "owner-lead",
+    "owner-qa",
+    "owner-release",
+    "owner-scout"
+  ]
+}

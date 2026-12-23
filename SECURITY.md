@@ -1,0 +1,6 @@
+# Security and distribution checklist
+
+- Review as code, not just configuration. Recipes can call developer tools. Local scripts run as the signed-in user. Hooks and prompts are not a security boundary. Do not use untrusted worktrees. Keep approved projects free of credentials, including tracked files and Git history.
+- No default unattended assignments. Approval tokens bind a specific preview; they do not prove a human identity. Anyone who can execute local commands as the account may change the state. Treat the local queue as private and review permissions before scheduling. Read-only verification is not a VM; passing tests cannot establish intent or completeness.
+- Keep real config, environment variables, credentials, command history, sessions, databases, state, candidates, logs and backups outside this tree. Never export your live home or profile. `.gitignore` is only a convenience. Inspect all tracked files, Git history and the actual release archive and run a secret scanner before release.
+- Use only fake data in reports. Use [private vulnerability reporting](https://github.com/oleg-koval/goose-owner/security/advisories/new) rather than public tickets. The upstream Goose project is separate; no branding or third-party skill licenses are granted here.

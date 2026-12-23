@@ -1,0 +1,11 @@
+version: "1.0.0"
+title: "Contribute"
+description: "Prepare a local contribution aligned with upstream rules."
+instructions: |
+  Read upstream contribution instructions and local scope constraints. Inspect the target and relevant tests. Make only the authorized local change, run focused checks, and report any upstream issue/PR requirements without creating external artifacts.
+prompt: "Before coding, inspect upstream contribution docs and the target to check for duplicate work, existing fixes, and readiness (required inputs, tests, and scope). If blocked or duplicate, report evidence and stop. Otherwise make only the user's authorized local change, run focused checks, and report any upstream issue/PR requirements. Do not create an issue, branch, commit, PR, publish, or contact anyone without explicit authorization."
+extensions:
+  - type: builtin
+    name: developer
+    timeout: 300
+    bundled: true

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 630" width="1200" height="630" role="img" aria-labelledby="title">
+<title id="title">Goose Owner — Does the code still pass? Check the receipt.</title>
+<defs>
+<linearGradient id="sky" x2="0.92" y2="0.4"><stop stop-color="#10121d"/><stop offset="1" stop-color="#292943"/></linearGradient>
+<linearGradient id="sun" x2="0" y2="1"><stop stop-color="#ffe49b"/><stop offset=".46" stop-color="#ff9850"/><stop offset="1" stop-color="#fd4d38"/></linearGradient>
+<pattern id="stripe" width="4" height="9" patternUnits="userSpaceOnUse"><path d="M0 2H4" stroke="#2c2031" stroke-width="2"/></pattern>
+<clipPath id="disk"><circle cx="923" cy="300" r="227"/></clipPath>
+</defs>
+<path fill="url(#sky)" d="M0 0H1200V630H0Z"/>
+<g stroke="#76718f" stroke-width="1" opacity=".55" fill="none"><circle cx="923" cy="300" r="252"/><circle cx="923" cy="300" r="273" stroke-dasharray="1 8"/><path d="M620 300H1200M923 0V565" stroke-dasharray="3 7"/></g>
+<circle cx="923" cy="300" r="227" fill="url(#sun)"/>
+<g clip-path="url(#disk)"><path fill="url(#stripe)" d="M691 360h470v200H691Z"/>
+<path fill="#bb4742" d="M675 445 765 398 870 471 987 368 1022 392 1114 313 1200 350V550H675Z"/>
+<path fill="#61324a" d="M645 480 802 430 899 479 1013 411 1037 430 1146 355 1200 456V568H645Z"/>
+<path fill="#30253c" d="M690 460 828 478 929 454 1004 465 1174 389 1200 540 700 559Z"/></g>
+<g fill="#fef4d9"><path d="m618 241 76 1-76 2zm20 21 115 1-115 2zm-48 103 170-2-170 5zm84 19 124-3-124 6z"/>
+<path d="M758 342 837 302 732 146Q789 160 840 200L904 253 1003 186Q1043 157 1072 190L1102 197 1061 209Q1039 202 1013 229L918 333Q885 372 819 350L744 369 783 341Z"/></g>
+<path d="M837 302 732 146Q789 160 840 200L905 254 953 223 858 334Z" fill="#17182a"/>
+<path d="M837 302 706 253Q733 305 789 328L858 334Z" fill="#ffd594"/>
+<path d="M747 368 815 330 858 334 999 197 904 318Q879 355 823 347Z" fill="#16172a"/>
+<path d="M1072 190 1114 196 1060 209Z" fill="#181829"/><circle cx="1051" cy="186" r="5" fill="#181829"/>
+<g fill="#fff7e2" font-family="Helvetica Neue,Arial,sans-serif">
+<path d="M72 78 96 89 111 70Q118 63 125 71V78Q119 78 115 85L97 111Z"/><path fill="#ff804b" d="m125 71 10 5-10 2Z"/>
+<text x="149" y="100" font-size="35" font-weight="700" letter-spacing="-1.6">Goose Owner</text>
+<g font-size="89" font-weight="bold" letter-spacing="-5"><text x="68" y="246">Still passing</text><text x="68" y="335">after that edit?</text></g>
+<text x="72" y="403" font-size="30" font-weight="500" fill="#ff9867">Check the receipt.</text>
+<path d="M72 510H569" stroke="#534f60"/>
+<text x="73" y="560" font-family="Menlo,monospace" font-size="19" letter-spacing="2.2">GIT EVIDENCE  /  GOOSE CLI</text></g>
+</svg>

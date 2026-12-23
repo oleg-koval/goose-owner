@@ -1,0 +1,17 @@
+#!/bin/bash
+set -eu
+umask 077
+state="$HOME/.local/state/goose-owner"; plugin="$HOME/.local/share/goose-owner/profile/.agents/plugins/goose-owner"
+export GOOSE_OWNER_STATE="$state"
+mkdir -p "$HOME/Library/LaunchAgents"
+/usr/bin/python3 "$plugin/generate_launchd.py"
+for k in morning overnight night-run; do
+  name="local.goose-owner.$k"; to="$HOME/Library/LaunchAgents/$name.plist"
+  [[ ! -L $to ]] || exit 1
+  plutil -lint "$state/$name.plist"
+  if [[ ! -e $to && ! -L $to ]]; then cp "$state/$name.plist" "$to"; fi
+  cmp "$to" "$state/$name.plist"
+  domain="gui/$(id -u)"
+  launchctl print "$domain/$name" >/dev/null 2>&1 || launchctl bootstrap "$domain" "$to"
+  launchctl print "$domain/$name" | grep -E 'state =|Hour.*=>|Minute.*=>' | head -3
+done

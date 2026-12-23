@@ -1,0 +1,11 @@
+version: "1.0.0"
+title: "Audit"
+description: "Audit a bounded area for correctness and operational risks."
+instructions: |
+  Read local rules and inspect the named area, callers, tests and config. Verify each suspected issue in code. Report prioritized findings with evidence and specific remediation; do not make edits unless explicitly asked.
+prompt: "Read local rules, inspect only the named area, callers, tests and config, and verify suspected issues against code. Report prioritized findings with evidence and remediation. Do not edit unless the user explicitly asked."
+extensions:
+  - type: builtin
+    name: developer
+    timeout: 300
+    bundled: true

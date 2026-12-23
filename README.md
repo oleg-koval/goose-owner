@@ -1,0 +1,96 @@
+![Goose Owner — Still passing after that edit? Check the receipt.](docs/assets/social-card.png)
+
+# Goose Owner
+
+**Know which checks still apply to the code in front of you.** Goose Owner is a separate engineering profile for the Goose CLI. It records the Git tree behind a passing check and flags stale evidence when the tree changes.
+
+[Download](https://github.com/oleg-koval/goose-owner/releases/latest) · [Try the demo](#try-the-demo) · [Install](#install-in-a-new-profile) · [Commands](#a-normal-day) · [Safety](SECURITY.md) · [Controller guide](control/README.md)
+
+## Try the demo
+
+From the unpacked release folder on macOS, with Python 3 and Git:
+
+```bash
+/usr/bin/python3 tools/demo.py
+```
+
+No installation, API key or model call. The demo creates temporary Git repositories, checks a file, changes it, and reads the same receipt again. Or open [the interactive walkthrough](https://oleg-koval.github.io/goose-owner/) or the local `docs/index.html` in a browser.
+
+| Before the edit | After the edit |
+| --- | --- |
+| [![Receipt for search-api: current true](docs/assets/current.png)](docs/assets/current.png) | [![Same task after a file changes: current false, exit 1](docs/assets/stale.png)](docs/assets/stale.png) |
+
+`DELIVERED` records what happened. **`current` tells you whether the evidence still matches.** After the edit, `receipt` exits 1. That means the previous pass is stale, not that a new test failed. The receipt command never reruns checks.
+
+## Pick up where you left off
+
+`/morning` brings stale checks and blockers to the top. In this example, the parser is ready for review, the release is blocked, and two tasks still have current evidence.
+
+![Morning report for five demo tasks, with stale search-api and blocked release listed first](docs/assets/morning.png)
+
+*Screenshots show CLI output from temporary fixtures in a styled terminal. JSON is indented for readability. [Reproduce the captures](docs/LAUNCH.md#regenerate-the-visuals).*
+
+Use `/resume` to recover a handoff, `/queue` to coordinate independent work, and `/improve` to review retry patterns. Overnight work is optional and requires separate approval. No engine fork is required for the basic profile.
+
+**macOS first.** Not an official Goose distribution. This bundle contains settings **and executable tools**: copying just `settings.json` into Goose is not an installation. No credentials, models, personal task history or third-party skills are included.
+
+## Install in a new profile
+
+Use a trusted checkout. Review `settings.json`, `install.py`, `goose-owner`, the recipes and the hooks before running them. Tested with the stock Goose CLI 1.64.0, Git, Bash and macOS `/usr/bin/python3` 3.9.6. Goose must already be on PATH. The verification suite uses the macOS sandbox and local fake workers.
+
+```bash
+/usr/bin/python3 install.py --check   # check source layout only
+./verify                             # isolated test install, not your actual profile
+/usr/bin/python3 install.py           # fresh install only
+export PATH="$HOME/.local/bin:$PATH"
+goose-owner configure                # choose and authenticate your own provider
+# In a trusted Git project:
+goose-owner session
+```
+
+The installer creates `~/.local/share/goose-owner/` and three links under `~/.local/bin`: `goose-owner`, `goose-owner-task`, `goose-owner-insights`. It refuses an existing install, state directory or conflicting link. It never imports or links your usual Goose configuration or authentication. The launcher sets a separate Goose path root; inherited environment credentials, system keychains and available external tools are not isolated by that setting. Check provider terms and cost before starting a session. No scheduler is installed automatically.
+
+## A normal day
+
+Start with `/morning`. Ask for an outcome, scope, verification and explicit boundaries. For example:
+
+```text
+/fix Reproduce the empty-title bug. Add a regression test, fix it, and show the evidence. Keep changes local. No delegation or publication.
+```
+
+For several objectives, try `/queue Add input validation and document the new behavior. Keep the work local.` A lead can work without launching extra workers. Only authorize independent workers for separate trusted worktrees. Save a nonsecret checkpoint before pausing and use `/resume TASK_ID` in the next session. Finish with `/review` and `/finish`. Check the final receipt rather than relying on a chat summary.
+
+| Commands | Purpose |
+| --- | --- |
+| `/morning`, `/overnight` | Review status and plan, not authorization |
+| `/build`, `/fix`, `/queue`, `/resume` | Implement, coordinate and resume |
+| `/research`, `/audit`, `/review`, `/polish` | Investigate, inspect and refine |
+| `/finish`, `/ship`, `/contribute` | Verify delivery and prepare gated actions |
+| `/retro`, `/improve` | Record a project lesson or review patterns |
+
+See [the controller guide](control/README.md) for exact arguments, check declarations, receipts, retry limits, interrupted tasks and approvals. A local pass is not proof of deployment. Use `goose-owner-task morning`, `goose-owner-task night status` and `goose-owner-insights --learn` without opening a chat.
+
+## What to customize
+
+- `settings.json`: profile defaults, commands, role selection and hook switch. The installer generates absolute paths for each user. Developer tools and Smart Approve are enabled; no provider is preselected. Use a stricter mode in Goose if needed. Do not store credentials here.
+- `workflows/`: persistent guidance, hints, 15 recipes and six role descriptions (lead, builder, critic, QA, scout and release). Role files describe duties, not autonomous processes. Tool and role discovery depend on the installed Goose version and extensions.
+- `control/`, `insights.py`: Git receipts, task memory, queue, night runner and feedback. `/improve` is read-only. Six fixed preferences start inactive. Two explicit corrections for distinct tasks unlock a preview, not automatic activation. Review the rendered change before approval. One-step rollback is supported.
+- `bridge/`: [metadata hooks and best-effort guard](bridge/README.md). Set `hooks` to false before installation to omit this plugin and the briefing helpers. Agterm support is optional.
+- `optional/herdr.json`: example fragments only. Merge `programs` into Herdr's programs configuration and `global` into its keys configuration at the managed source. Do not replace whole files. The installer does not change Herdr, a dashboard, remote services or dotfiles.
+- `optional/skills.patch`: optional global skill filtering for an independently built Goose at revision `d7dcf763dfddd8e2fe123320fcee593c555406e6`. The launcher contains the core, Go, web, cloud, product and media name lists. Stock Goose does not implement this filter. No skills are installed or fetched. `GOOSE_OWNER_BIN` can select an absolute path to a separately reviewed binary. Filtering is not access control.
+
+## Optional macOS automation
+
+With hooks installed, inspect `schedule`, `disable-schedule`, `bridge/generate_launchd.py` and `control/night.py`. Only then run `./schedule` if you want all three user LaunchAgents: text summaries at 08:00 and 23:00 and a 01:00 local check for a separately approved one-night plan. Remain logged in. Use `./disable-schedule` to retire matching jobs. Separately cancel pending approvals with `goose-owner-task night cancel`. Disabling the schedule is not cancellation.
+
+Foreground Codex delegation and overnight candidates require a compatible CLI at `~/.local/bin/codex` and a ChatGPT login. They are optional. The night runner permits one to three approved ready tasks, sequentially, with a 900-second scheduling budget, 240-second workers and 90-second test presets. Setup and cleanup add overhead; there is no hard token cap. Supported tests: `python3 -B -m unittest discover` and `node --test` with a compatible Node binary on the restricted PATH. Worker access to model services can send project content outside the machine. Only approve trusted projects and nonsecret goals. Inspect candidates manually before any integration.
+
+## Maintenance
+
+Run `./verify` on macOS and `ruff check --target-version py39 .` before proposing changes. The test suite includes intentional failing child commands; look for the suite and integration exit status. Test fixtures never need real model calls. The verification script prints its temporary home for inspection. Keep runtime files outside the source tree. No automated update or in-place migration is provided. To retire the profile, cancel pending plans, disable its schedule, check for active workers, then remove only matching launcher links and archive the Owner profile and private state separately. Stock Goose remains available.
+
+See [security and distribution notes](SECURITY.md) before sharing.
+
+## License
+
+[Apache-2.0](LICENSE). The optional patch includes [Goose](https://github.com/aaif-goose/goose) source context under [Apache-2.0](optional/APACHE-2.0.txt) and adds the `OWNER_SKILL_NAMES` filter. No upstream executable is bundled.

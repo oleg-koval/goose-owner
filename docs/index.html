@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Goose Owner · Checks tied to your Git tree</title>
+    <meta
+      name="description"
+      content="See when a change invalidates a passing check. Try a temporary Git project with Goose Owner, a separate engineering profile for Goose CLI on macOS."
+    />
+    <meta
+      property="og:title"
+      content="Goose Owner · Still passing after that edit?"
+    />
+    <meta property="og:image" content="https://oleg-koval.github.io/goose-owner/assets/social-card.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="assets/logo.svg" />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: #181928;
+        background: #fff8e9;
+        font:
+          18px/1.53 -apple-system,
+          BlinkMacSystemFont,
+          Arial,
+          sans-serif;
+      }
+      main,
+      footer {
+        max-width: 1024px;
+        margin: auto;
+        padding: 0 36px;
+      }
+      header {
+        background: #12141f;
+      }
+      header img {
+        width: 100%;
+        display: block;
+        max-width: 1200px;
+        margin: auto;
+      }
+      a {
+        color: inherit;
+        text-underline-offset: 4px;
+      }
+      h1,
+      h2 {
+        font-size: clamp(34px, 5vw, 62px);
+        letter-spacing: -0.055em;
+        line-height: 1.04;
+        margin: 0 0 22px;
+      }
+      p {
+        max-width: 670px;
+      }
+      section {
+        padding: 68px 0;
+        border-bottom: 1px solid #d5cbb8;
+      }
+      .intro {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        padding: 24px 0;
+      }
+      .intro p {
+        margin: 0;
+        max-width: 550px;
+      }
+      .button,
+      button {
+        display: inline-block;
+        line-height: 1.3;
+        font-family: inherit;
+        font-weight: 600;
+        font-size: 16px;
+        cursor: pointer;
+        background: transparent;
+        color: inherit;
+        border: 1px solid #c0b9ab;
+        border-radius: 28px;
+        padding: 12px 20px;
+        text-decoration: none;
+      }
+      .button,
+      button[aria-pressed="true"] {
+        background: #191a2b;
+        color: #fff8e9;
+        border-color: #191a2b;
+      }
+      .button:hover,
+      button:hover {
+        background: #ff935c;
+        color: #181928;
+        border-color: #181928;
+      }
+      nav {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin: 28px 0 14px;
+      }
+      figure {
+        margin: 0;
+      }
+      figure img {
+        display: block;
+        width: 100%;
+        border-radius: 14px;
+      }
+      figcaption {
+        padding: 14px 0 0;
+        max-width: 730px;
+      }
+      code,
+      pre,
+      .eyebrow {
+        font-family: Menlo, monospace;
+        font-size: 0.88em;
+      }
+      .eyebrow {
+        color: #973c16;
+        font-size: 13px;
+        font-weight: bold;
+        letter-spacing: 2px;
+        text-transform: uppercase;
+        margin-bottom: 18px;
+      }
+      pre {
+        background: #1b1b2c;
+        color: #ffddac;
+        overflow: auto;
+        border-radius: 12px;
+        padding: 24px;
+        line-height: 1.8;
+      }
+      footer {
+        padding-top: 32px;
+        padding-bottom: 48px;
+        font-size: 14px;
+      }
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+      details {
+        margin-top: 20px;
+      }
+      button:focus-visible,
+      a:focus-visible {
+        outline: 3px solid #9760fb;
+        outline-offset: 3px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 650px) {
+        main,
+        footer {
+          padding-left: 17px;
+          padding-right: 17px;
+        }
+        .intro {
+          display: block;
+        }
+        .intro p {
+          margin-bottom: 20px;
+        }
+        button {
+          padding: 9px 13px;
+          font-size: 14px;
+        }
+        section {
+          padding: 40px 0;
+        }
+        body {
+          font-size: 16px;
+        }
+        pre {
+          padding: 16px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <img
+        src="assets/social-card.png"
+        alt="Goose Owner. Still passing after that edit? Check the receipt."
+      />
+    </header>
+    <main>
+      <section class="intro">
+        <p>
+          Goose Owner pairs each passing check with the Git tree it ran on. See
+          what still holds up when you come back tomorrow.
+        </p>
+        <a class="button" href="#try">Try it locally ↓</a>
+      </section>
+      <section>
+        <div class="eyebrow">01 / A captured CLI session</div>
+        <h1>One edit changes the answer.</h1>
+        <p>
+          A check passed for <code>search-api</code>. Now someone changes a
+          file. Switch between these snapshots to see what the next session
+          knows.
+        </p>
+        <nav aria-label="Choose a CLI snapshot">
+          <button aria-pressed="true">Check passes</button
+          ><button aria-pressed="false">Edit a file</button
+          ><button aria-pressed="false">Next morning</button>
+        </nav>
+        <div aria-live="polite">
+          <figure>
+            <a href="assets/current.png"
+              ><img
+                src="assets/current.png"
+                alt="The search-api unit check passed. The receipt reports current: true."
+            /></a>
+            <figcaption>
+              The receipt matches the checked tree. It describes local evidence,
+              not a deployment.
+            </figcaption>
+          </figure>
+          <figure hidden>
+            <a href="assets/stale.png"
+              ><img
+                src="assets/stale.png"
+                alt="The same receipt returns current: false and exits 1 after the file changes."
+            /></a>
+            <figcaption>
+              The task still says DELIVERED, but the receipt exits 1. Its
+              evidence is stale. No tests were rerun, so this is not a new test
+              failure.
+            </figcaption>
+          </figure>
+          <figure hidden>
+            <a href="assets/morning.png"
+              ><img
+                src="assets/morning.png"
+                alt="Five tasks: stale search-api, blocked release, ready parser and two current receipts."
+            /></a>
+            <figcaption>
+              The morning report puts stale evidence and blockers first. Queue
+              readiness is not permission to start work.
+            </figcaption>
+          </figure>
+        </div>
+        <details>
+          <summary>Read the CLI transcript</summary>
+          <pre id="transcript">$ goose-owner-task check search-api unit -- grep -qx ready status.txt
+unit: PASS
+$ goose-owner-task phase search-api DELIVERED
+$ goose-owner-task receipt search-api
+{"task": "search-api", "state": "DELIVERED", "checks": {"unit": true}, "current": true}
+$ echo draft &gt; status.txt
+$ goose-owner-task receipt search-api
+{"task": "search-api", "state": "DELIVERED", "checks": {"unit": false}, "current": false}
+$ echo $?
+1
+$ goose-owner-task morning
+5 tasks | 2 need review | 2 current deliveries dated within 24h
+
+Needs review (2)
+search-api DELIVERED | stale; inspect receipt and diff
+release BLOCKED | inspect blocker
+
+Ready for local review (1)
+parser PLANNING | ready in cli (P1); confirm scope before take
+
+Current receipts (2)
+docs-links DELIVERED | current (1/1 checks) | delivered in last 24h
+csv-export DELIVERED | current (1/1 checks) | delivered in last 24h
+</pre>
+        </details>
+      </section>
+      <section id="try">
+        <div class="eyebrow">02 / Local demo</div>
+        <h2>Try it without signing in.</h2>
+        <p><a href="https://github.com/oleg-koval/goose-owner/releases/latest">Download the release</a> and unpack it. From the project folder on macOS, with Python 3 and Git:</p>
+        <pre>/usr/bin/python3 tools/demo.py</pre>
+        <p>
+          The demo uses temporary Git repositories and deletes its fixtures on
+          exit. No provider, install or scheduled job required.
+        </p>
+        <details>
+          <summary>Install the full profile</summary>
+          <p>
+            Review the scripts and settings first. Use a fresh profile and stock
+            Goose CLI on PATH. The verification suite uses local stand-ins for
+            workers.
+          </p>
+          <pre>
+/usr/bin/python3 install.py --check
+./verify
+/usr/bin/python3 install.py
+export PATH="$HOME/.local/bin:$PATH"
+goose-owner configure
+goose-owner session</pre
+          >
+          <p>
+            Choose your provider and review costs before starting. Use
+            <code>/morning</code> for a briefing,
+            <code>/resume TASK_ID</code> for a handoff and
+            <code>/improve</code> for local evidence. No unattended work is
+            scheduled by installation.
+          </p>
+        </details>
+      </section>
+    </main>
+    <footer>
+      Goose Owner · Independent profile for Goose CLI · macOS · <a href="https://github.com/oleg-koval/goose-owner">GitHub</a>
+    </footer>
+    <script>
+      const buttons = [...document.querySelectorAll("nav button")];
+      const frames = document.querySelectorAll("figure");
+      buttons.forEach(
+        (b, index) =>
+          (b.onclick = () =>
+            buttons.forEach((btn, i) => {
+              btn.setAttribute("aria-pressed", String(i === index));
+              frames[i].hidden = i !== index;
+            })),
+      );
+    </script>
+  </body>
+</html>

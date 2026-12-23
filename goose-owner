@@ -1,0 +1,30 @@
+#!/bin/bash
+set -eu
+umask 077
+base="$HOME/.local/share/goose-owner"
+export GOOSE_PATH_ROOT="$base/profile"
+export PATH="$HOME/.local/bin:$PATH"
+export GOOSE_MOIM_MESSAGE_FILE="$base/profile/config/persistent.md"
+export OWNER_SKILL_NAMES='agent-ops-retro,agent-reach,agterm,agterm-fleet,api-and-interface-design,build-check,ci-fix-loop,clean-code,code-review-and-quality,commit,context-restore,context-save,documentation-and-adrs,factory,fix-bug,frontend-design,gh-cli,gh-address-comments,git-workflow-and-versioning,goose-doc-guide,implement-feature,incremental-implementation,local-web-e2e,planning-and-task-breakdown,playwright,receiving-code-review,refactor-safe,security-and-hardening,skill-budget-audit,skillshare,systematic-debugging,test-driven-development,uv,verification-before-completion,web-search,wrap-up'
+add() { OWNER_SKILL_NAMES="$OWNER_SKILL_NAMES,$1"; }
+pack() {
+  case "$1" in
+    core) ;;
+    web) add 'accessibility,adapt,polish,web-typography,performance,refactoring-ui,web-app-verification,react-2026' ;;
+    go) add 'golang-concurrency,golang-code-style,golang-testing,golang-security,golang-safety,golang-troubleshooting,golang-error-handling' ;;
+    cloud) add 'cloudflare,cloudflare-deploy,durable-objects,workers-best-practices,wrangler' ;;
+    product) add '37signals-way,lean-startup,mom-test,obviously-awesome,pricing-strategy,product-builder' ;;
+    media) add 'p5js,ascii-video,manim-video,remotion-render,remotion-create,photo-restoration' ;;
+    *) echo "Unknown pack: $1" >&2; exit 2 ;;
+  esac
+}
+case "${1:-}" in
+  --full) unset OWNER_SKILL_NAMES; shift ;;
+  --pack) pack "${2:?use core, web, go, cloud, product or media}"; shift 2 ;;
+  *)
+    [[ ! -f go.mod ]] || pack go
+    [[ ! -f package.json ]] || pack web
+    [[ ! -f wrangler.toml && ! -f wrangler.jsonc && ! -f wrangler.json ]] || pack cloud ;;
+esac
+if [[ -n ${OWNER_SKILL_NAMES:-} && -n ${OWNER_EXTRA_SKILLS:-} ]]; then add "$OWNER_EXTRA_SKILLS"; fi
+exec "${GOOSE_OWNER_BIN:-goose}" "$@"

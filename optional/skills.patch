@@ -1,0 +1,20 @@
+diff --git a/crates/goose/src/skills/mod.rs b/crates/goose/src/skills/mod.rs
+index ff0654f..aa5a226 100644
+--- a/crates/goose/src/skills/mod.rs
++++ b/crates/goose/src/skills/mod.rs
+@@ -474,6 +474,15 @@ fn discover_skills_with_config(working_dir: Option<&Path>, config: &Config) -> V
+         }
+     }
+ 
++    // Optional per-process catalogue; keep repository skills and built-ins.
++    if let Ok(names) = std::env::var("OWNER_SKILL_NAMES") {
++        let allowed: HashSet<_> = names.split(',').map(str::trim).collect();
++        sources.retain(|skill| {
++            !skill.global
++                || skill.kind == SkillKind::Builtin
++                || allowed.contains(skill.name.as_str())
++        });
++    }
+     sources
+ }
+ 

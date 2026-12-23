@@ -1,0 +1,11 @@
+version: "1.0.0"
+title: "Finish"
+description: "Complete and verify the current bounded task."
+instructions: |
+  Read repository instructions, inspect status and diff, finish only requested in-scope work, and run proportionate checks. Summarize changed files, commands and results, blockers, and unresolved items. Do not commit or publish unless explicitly authorized.
+prompt: "Bind meaningful Git work to `goose-owner-task` using an explicit TASK_ID and authorized worktree; record planning, implementation, and verification phases with planned checks. Inspect the ledger and current diff, finish only the requested scope, run the planned checks, and report exact outcomes. Do not commit or publish unless separately authorized. Mark DELIVERED in the ledger only after its required checks pass against the current fingerprint; otherwise leave the task verifying or deferred. Run `goose-owner-task receipt TASK_ID` after delivery; report task ID and distinguish current local checks from live results."
+extensions:
+  - type: builtin
+    name: developer
+    timeout: 300
+    bundled: true

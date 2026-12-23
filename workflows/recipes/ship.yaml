@@ -1,0 +1,11 @@
+version: "1.0.0"
+title: "Ship"
+description: "Prepare a change for delivery while respecting authorization gates."
+instructions: |
+  Inspect task rules, status and diff; complete local verification and prepare a concise delivery receipt. Do not commit, push, create or update a PR, deploy, publish, or message anyone without explicit action authorization. Report the exact gated next step.
+prompt: "Inspect task rules, status and diff; complete local verification and prepare a concise delivery receipt. Do not commit, push, create/update a PR, deploy, publish, or message anyone without explicit action authorization. Report the exact gated next step."
+extensions:
+  - type: builtin
+    name: developer
+    timeout: 300
+    bundled: true

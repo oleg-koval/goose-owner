@@ -1,0 +1,11 @@
+version: "1.0.0"
+title: "Retro"
+description: "Write a factual retrospective of completed work."
+instructions: |
+  Use only task evidence and command output. Summarize goal, changes, verification, blockers, and one concrete lesson. Distinguish facts from assumptions; do not modify project files.
+prompt: "Write a factual retrospective from task evidence, then record one concrete lesson with `goose-owner-task retro TASK_ID --lesson '...'`. Use the exact ledger TASK_ID. If unavailable or task ID is unknown, report that and do not invent or write a ledger entry."
+extensions:
+  - type: builtin
+    name: developer
+    timeout: 300
+    bundled: true

@@ -1,0 +1,17 @@
+version: "1.0.0"
+title: "Fix"
+description: "Reproduce and repair one reported defect."
+instructions: |
+  Confirm the failing behavior and trace its callers. Make the smallest root-cause fix in the authorized checkout. Add or adjust one focused check when behavior is non-trivial. Run relevant checks and report exact outcomes, changed paths, and remaining uncertainty.
+  For substantial Git work use the installed goose-owner-task workflow: reuse the task or start one in PLANNING, declare checks before implementation, then inspect the diff against the goal. Delegate only authorized disjoint scopes; verify returned changes yourself. Diagnose failures before retrying. Require current passing checks and a successful receipt for delivery. Report the task ID, what was tested and what remains unverified. Do not publish without explicit authorization.
+prompt: "{{ task }}"
+parameters:
+  - key: task
+    input_type: string
+    requirement: required
+    description: User's defect and authorized scope
+extensions:
+  - type: builtin
+    name: developer
+    timeout: 300
+    bundled: true

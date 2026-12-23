@@ -1,0 +1,22 @@
+name: Checks
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Validate layout and reproduce receipt drift
+        run: |
+          /usr/bin/python3 install.py --check
+          /usr/bin/python3 tools/demo.py
+          for file in goose-owner integration schedule disable-schedule verify; do bash -n "$file"; done
+      - name: Test with isolated state and stand-in workers
+        run: |
+          export HOME="$(mktemp -d)"
+          export GOOSE_OWNER_STATE="$HOME/state" PYTHONDONTWRITEBYTECODE=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+          for suite in bridge control; do (cd "$suite" && /usr/bin/python3 -m unittest discover -q); done

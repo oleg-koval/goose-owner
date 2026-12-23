@@ -1,0 +1,8 @@
+{
+  "programs": {
+    "goose": {"name": "Goose Owner", "run": ["goose-owner", "session"]}
+  },
+  "global": {
+    "ctrl-cmd-o": {"command": "tab.new", "args": {"argv": ["goose-owner", "session"]}}
+  }
+}

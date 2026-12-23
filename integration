@@ -1,0 +1,68 @@
+#!/bin/bash
+set -euo pipefail
+export GOOSE_OWNER_STATE=$(mktemp -d)
+export PATH="$HOME/.local/bin:$PATH"
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+mkdir "$GOOSE_OWNER_STATE/repo"; cd "$GOOSE_OWNER_STATE/repo"
+git init -q; echo base >f; git add f; git -c user.email=local@example.invalid -c user.name=local -c core.hooksPath=/dev/null commit -qm initial
+t=goose-owner-task
+$t night status | grep '"status": "idle"'
+$t night run | grep '"status": "idle"'
+[[ ! -e $GOOSE_OWNER_STATE/night.json ]]
+reject() { if "$@" >/dev/null 2>&1; then echo "Expected failure: $1 $2"; exit 1; fi; }
+$t start trial demo
+reject $t receipt trial
+$t defer trial 'sample question'
+$t phase trial IMPLEMENTING
+printf '%s\n' '{"goal":"fixture","done":"planned","next":"test"}' | $t checkpoint trial
+$t recall | grep '"tree": "unchanged"'
+
+$t declare trial test -- grep -q pass f
+$t phase trial VERIFYING
+reject $t check trial test -- true
+reject $t check trial test -- grep -q pass f
+reject $t phase trial DELIVERED
+goose-owner-insights |grep 'Failed attempt'
+echo pass >f
+$t recall trial | grep '"tree": "changed"'
+$t check trial test -- grep -q pass f
+echo change >untracked
+reject $t phase trial DELIVERED
+$t check trial test -- grep -q pass f
+$t phase trial DELIVERED
+reject $t recall
+$t receipt trial | grep '"current": true'
+echo changed >> f
+reject $t receipt trial
+$t morning | grep -F "trial DELIVERED | stale"
+$t retro trial --lesson 'sample lesson'
+$t lessons demo | grep 'sample lesson'
+$t morning | grep DELIVERED
+for kind in morning overnight; do
+  /usr/bin/python3 "$HOME/.local/share/goose-owner/profile/.agents/plugins/goose-owner/owner.py" briefing "$kind"
+  grep DELIVERED "$GOOSE_OWNER_STATE/briefing-$kind.txt"
+done
+echo 'E2E evidence checks OK'
+printf '%s\n' 'Check fixture output' | $t enqueue qa sample --batch demo --cwd "$PWD"
+$t declare qa verify -- grep -q pass f
+$t report demo | grep '"ready": \["qa"\]'
+$t take qa
+$t phase qa VERIFYING
+$t check qa verify -- grep -q pass f
+$t phase qa DELIVERED
+$t report demo | grep '"complete": true'
+$t morning | grep -F 'qa DELIVERED | current'
+echo 'Foreground queue and morning evidence OK'
+i=goose-owner-insights
+$i --feedback trial concise
+reject $i --preview concise
+$i --feedback qa concise
+token=$($i --preview concise | /usr/bin/python3 -c 'import json,sys; print(json.load(sys.stdin)["token"])')
+reject $i --activate concise incorrect
+$i --activate concise "$token" | grep 'concise:'
+$i --rollback | grep 'No active preferences'
+reject $i --activate concise "$token"
+$i --forget concise
+HOME="$GOOSE_OWNER_STATE" $i --learn | grep 'lead: 1/1'
+echo 'Learning activation and rollback OK'

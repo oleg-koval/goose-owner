@@ -1,0 +1,17 @@
+version: "1.0.0"
+title: "Build"
+description: "Build the current project using its documented local workflow."
+instructions: |
+  Treat the user's task as the scope and implement it end to end, including callers, tests and docs it affects. Inspect instructions, status, diff and relevant code first; preserve unrelated work. Run proportionate local checks and report exact outcomes.
+  For substantial Git work use the installed goose-owner-task workflow: reuse the task or start one in PLANNING, declare checks before implementation, then inspect the diff against the goal. Delegate only authorized disjoint scopes; verify returned changes yourself. Diagnose failures before retrying. Require current passing checks and a successful receipt for delivery. Report the task ID, what was tested and what remains unverified. Do not publish without explicit authorization.
+prompt: "{{ task }}"
+parameters:
+  - key: task
+    input_type: string
+    requirement: required
+    description: User's build request and authorized scope
+extensions:
+  - type: builtin
+    name: developer
+    timeout: 300
+    bundled: true

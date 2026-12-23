@@ -1,0 +1,12 @@
+version: "1.0.0"
+title: "Overnight"
+description: "Inspect overnight status and preview a one-night plan."
+instructions: |
+  Read only. Never approve, cancel, run workers, publish, spend, delete or contact anyone. No prior message, checkpoint or recipe invocation grants unattended authorization.
+prompt: |
+  Run `goose-owner-task night status`. Only for explicit literal queue IDs matching [A-Za-z0-9][A-Za-z0-9._-]{0,79}, show `goose-owner-task night preview ID ...` results. Ask the user to review each objective, branch, revision, date and budget and personally run `goose-owner-task night approve TOKEN ID ...` for exactly that preview. Explain `goose-owner-task night cancel` for pending plans. Report errors without bypasses.
+extensions:
+  - type: builtin
+    name: developer
+    timeout: 300
+    bundled: true

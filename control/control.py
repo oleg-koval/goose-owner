@@ -1,0 +1,595 @@
+#!/usr/bin/env python3
+"""Small local task receipts for Goose owner workflows."""
+
+import argparse
+import fcntl
+import hashlib
+import json
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import time
+
+STATE = pathlib.Path(
+    os.environ.get("GOOSE_OWNER_STATE", "~/.local/state/goose-owner")
+).expanduser()
+STATES = ["ADMITTED", "PLANNING", "IMPLEMENTING", "VERIFYING", "BLOCKED", "DELIVERED"]
+TRANSITIONS = {
+    "ADMITTED": {"PLANNING", "BLOCKED"},
+    "PLANNING": {"IMPLEMENTING", "BLOCKED"},
+    "IMPLEMENTING": {"VERIFYING", "BLOCKED"},
+    "VERIFYING": {"IMPLEMENTING", "BLOCKED", "DELIVERED"},
+    "BLOCKED": {"PLANNING", "IMPLEMENTING", "VERIFYING"},
+    "DELIVERED": set(),
+}
+TIMEOUT = 300
+
+
+def now():
+    return int(time.time())
+
+
+def db():
+    STATE.mkdir(parents=True, mode=0o700, exist_ok=True)
+    return STATE / "tasks.json"
+
+
+def load():
+    p = db()
+    return json.loads(p.read_text()) if p.exists() else {"tasks": {}, "lessons": []}
+
+
+def save(data):
+    p = db()
+    fd, tmp = tempfile.mkstemp(dir=STATE)
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w") as f:
+            json.dump(data, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, p)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+
+
+def git(root, *args):
+    return subprocess.run(
+        ["git", "-C", root, *args], capture_output=True, check=True, timeout=30
+    ).stdout
+
+
+def fingerprint(root):
+    root = git(root, "rev-parse", "--show-toplevel").decode().strip()
+    h = hashlib.sha256()
+    h.update(git(root, "rev-parse", "HEAD"))
+    h.update(git(root, "diff", "--binary", "HEAD"))
+    h.update(git(root, "diff", "--cached", "--binary", "HEAD"))
+    names = git(root, "ls-files", "--others", "--exclude-standard", "-z").split(b"\0")
+    for raw in filter(None, names):
+        path = pathlib.Path(os.fsdecode(raw))
+        full = pathlib.Path(root) / path
+        h.update(raw + b"\0")
+        if full.is_symlink():
+            h.update(os.readlink(full).encode(errors="surrogateescape"))
+        elif full.is_file():
+            h.update(full.read_bytes())
+    return root, h.hexdigest()
+
+
+def task(data, tid):
+    if tid not in data["tasks"]:
+        raise ValueError("unknown task")
+    return data["tasks"][tid]
+
+
+def locked_data():
+    lock = os.open(STATE / "lock", os.O_CREAT | os.O_RDWR, 0o600)
+    fcntl.flock(lock, fcntl.LOCK_EX)
+    return lock, load()
+
+
+def task_lock(tid):
+    fd = os.open(
+        STATE / ("task-" + hashlib.sha256(tid.encode()).hexdigest() + ".lock"),
+        os.O_CREAT | os.O_RDWR,
+        0o600,
+    )
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        raise ValueError("task has an operation in progress")
+    return fd
+
+
+def argv_digest(argv):
+    return hashlib.sha256(
+        json.dumps(argv, ensure_ascii=True, separators=(",", ":")).encode()
+    ).hexdigest()
+
+
+def read_note():
+    raw = sys.stdin.read(8193)
+    if len(raw) > 8192:
+        raise ValueError("checkpoint too long")
+    try:
+        note = json.loads(raw)
+    except (ValueError, RecursionError):
+        raise ValueError("expected checkpoint JSON on stdin") from None
+    if not isinstance(note, dict) or set(note) != {"goal", "done", "next"}:
+        raise ValueError("expected goal, done and next only")
+    if not all(
+        isinstance(v, str) and v.strip() and len(v) <= 1200 for v in note.values()
+    ):
+        raise ValueError("each field needs 1-1200 characters")
+    return note
+
+
+def branch(root):
+    return git(root, "rev-parse", "--abbrev-ref", "HEAD").decode().strip()
+
+
+def recall(data, tid, cwd):
+    if tid is None:
+        try:
+            root = git(cwd, "rev-parse", "--show-toplevel").decode().strip()
+        except (OSError, subprocess.SubprocessError):
+            root = None
+        matches = [
+            i
+            for i, t in data["tasks"].items()
+            if root and t["worktree"] == root and t["state"] != "DELIVERED"
+        ]
+        if len(matches) != 1:
+            print(
+                json.dumps(
+                    {
+                        "candidates": sorted(matches),
+                        "reason": "select an explicit task ID"
+                        if matches
+                        else "no open task in this worktree",
+                    }
+                )
+            )
+            return 1
+        tid = matches[0]
+    t = task(data, tid)
+    saved = t.get("checkpoint", {})
+    tree = "missing"
+    fp = None
+    current_branch = None
+    try:
+        root, actual = fingerprint(t["worktree"])
+        if root == t["worktree"]:
+            current_branch = branch(root)
+            fp = actual
+            tree = (
+                "unchanged"
+                if saved
+                and saved["fingerprint"] == fp
+                and saved["branch"] == current_branch
+                else ("changed" if saved else "no_checkpoint")
+            )
+    except (OSError, subprocess.SubprocessError):
+        pass
+    checks = {
+        n: bool(fp and c.get("fingerprint") == fp and c.get("ok") and c.get("current"))
+        for n, c in t["checks"].items()
+    }
+    print(
+        json.dumps(
+            {
+                "task": tid,
+                "project": t["project"],
+                "worktree": t["worktree"],
+                "state": t["state"],
+                "tree": tree,
+                "branch": current_branch,
+                "saved_branch": saved.get("branch"),
+                "saved_at": saved.get("at"),
+                "note": saved.get("note"),
+                "checks": checks,
+                "blocker": t.get("blocker"),
+                "questions": t.get("questions", []),
+            }
+        )
+    )
+    return 0
+
+
+def receipt_tree(t):
+    try:
+        root, fp = fingerprint(t["worktree"])
+        if root == t["worktree"] and (
+            "queue" not in t or branch(root) == t["queue"]["branch"]
+        ):
+            return fp
+    except (OSError, subprocess.SubprocessError):
+        pass
+    return None
+
+
+def morning(data):
+    import owner_queue
+
+    sections = {
+        name: []
+        for name in (
+            "Needs review",
+            "Ready for local review",
+            "In progress / waiting",
+            "Current receipts",
+        )
+    }
+    batches = {}
+    recent = 0
+    for key, t in data["tasks"].items():
+        state = t["state"]
+        label = f"{json.dumps(key)[1:-1]} {state} | "
+        questions = len(t.get("questions", []))
+        section = "Needs review"
+        if state == "DELIVERED":
+            fp = receipt_tree(t)
+            checks = t["checks"].values()
+            passed = sum(
+                bool(
+                    fp
+                    and c.get("ok")
+                    and c.get("current")
+                    and c.get("fingerprint") == fp
+                )
+                for c in checks
+            )
+            if checks and passed == len(checks):
+                section = "Current receipts"
+                detail = f"current ({passed}/{len(checks)} checks)"
+                if "delivered_at" not in t:
+                    detail += " | delivery date unknown"
+                elif 0 <= now() - t["delivered_at"] < 86400:
+                    recent += 1
+                    detail += " | delivered in last 24h"
+                else:
+                    detail += time.strftime(
+                        " | delivered %Y-%m-%d", time.localtime(t["delivered_at"])
+                    )
+            else:
+                detail = (
+                    "stale; inspect receipt and diff"
+                    if fp
+                    else "unavailable; inspect checkout and branch"
+                )
+        elif state == "BLOCKED" or questions:
+            detail = "inspect blocker" if state == "BLOCKED" else "decision needed"
+        elif state == "PLANNING" and "queue" in t:
+            batch = t["queue"]["batch"]
+            if batch not in batches:
+                batches[batch] = owner_queue.report(data, batch)
+            report = batches[batch]
+            if key in report["ready"]:
+                section = "Ready for local review"
+                detail = f"ready in {batch} (P{t['queue']['priority']}); confirm scope before take"
+            else:
+                section = "In progress / waiting"
+                detail = report["tasks"][key].get("wait", "inspect batch")
+        else:
+            section = "In progress / waiting"
+            detail = (
+                "inspect checks"
+                if state == "VERIFYING"
+                else "inspect status and checkpoint"
+            )
+        if questions:
+            detail += f" | recorded questions: {questions}"
+        sections[section].append(label + detail)
+    print(
+        f"{len(data['tasks'])} tasks | {len(sections['Needs review'])} need review | {recent} current deliveries dated within 24h"
+    )
+    for heading, rows in sections.items():
+        if rows:
+            print(f"\n{heading} ({len(rows)})")
+            print(*rows, sep="\n")
+    return 0
+
+
+def main():
+    import night
+    import owner_queue
+
+    p = argparse.ArgumentParser(prog="goose-owner-task")
+    s = p.add_subparsers(dest="cmd", required=True)
+    owner_queue.add_commands(s)
+    night.commands(s)
+    for name in ("admit", "start"):
+        a = s.add_parser(name)
+        a.add_argument("id")
+        a.add_argument("project")
+        a.add_argument("--cwd", default=".")
+        a.add_argument("--question", action="append", default=[])
+    q = s.add_parser("recall")
+    q.add_argument("id", nargs="?")
+    q.add_argument("--cwd", default=".")
+    for name in ("resume", "status", "receipt", "checkpoint", "forget"):
+        q = s.add_parser(name)
+        q.add_argument("id")
+    q = s.add_parser("phase")
+    q.add_argument("id")
+    q.add_argument("state", choices=STATES)
+    q.add_argument("--reason", default="")
+    q = s.add_parser("defer")
+    q.add_argument("id")
+    q.add_argument("question")
+    for name in ("declare", "check", "recheck"):
+        q = s.add_parser(name)
+        q.add_argument("id")
+        q.add_argument("name")
+        q.add_argument("argv", nargs=argparse.REMAINDER)
+    s.add_parser("morning")
+    q = s.add_parser("retro")
+    q.add_argument("id")
+    q.add_argument("--lesson", default="")
+    q = s.add_parser("lessons")
+    q.add_argument("project")
+    x = p.parse_args()
+    STATE.mkdir(parents=True, mode=0o700, exist_ok=True)
+    try:
+        if x.cmd == "night":
+            return night.run(x)
+        if x.cmd in ("enqueue", "take", "requeue", "dispatch", "report"):
+            return owner_queue.run(x)
+        if x.cmd == "morning":
+            return morning(load())
+        if x.cmd == "recall":
+            # Atomic replacements allow a read-only snapshot without blocking running checks.
+            return recall(load(), x.id, x.cwd)
+        if x.cmd == "checkpoint":
+            note = read_note()
+        if x.cmd in ("admit", "start"):
+            root, fp = fingerprint(os.path.abspath(x.cwd))
+            lock, data = locked_data()
+            if x.id in data["tasks"]:
+                raise ValueError("task already admitted")
+            data["tasks"][x.id] = {
+                "project": x.project,
+                "worktree": root,
+                "state": "PLANNING" if x.cmd == "start" else "ADMITTED",
+                "created": now(),
+                "updated": now(),
+                "questions": x.question,
+                "checks": {},
+                "fingerprint": fp,
+            }
+            save(data)
+            print(x.id)
+            return 0
+        lock, data = locked_data()
+        if x.cmd == "lessons":
+            for l in data["lessons"]:
+                if l["project"] == x.project:
+                    print(l["text"])
+            return 0
+        t = task(data, x.id)
+        if x.cmd in ("checkpoint", "forget"):
+            operation_lock = task_lock(x.id)
+            if x.cmd == "forget":
+                t.pop("checkpoint", None)
+            else:
+                if t["state"] == "DELIVERED":
+                    raise ValueError("task already delivered")
+                root, fp = fingerprint(t["worktree"])
+                if root != t["worktree"]:
+                    raise ValueError("worktree root changed")
+                t["checkpoint"] = {
+                    "note": note,
+                    "at": now(),
+                    "fingerprint": fp,
+                    "branch": branch(root),
+                }
+            save(data)
+            return 0
+        if x.cmd in ("status", "receipt"):
+            fp = receipt_tree(t)
+            view = dict(t)
+            view.pop("checkpoint", None)
+            view["checks"] = {
+                n: {
+                    **c,
+                    "current": bool(
+                        fp
+                        and c.get("fingerprint") == fp
+                        and c.get("ok")
+                        and c.get("current")
+                    ),
+                }
+                for n, c in t["checks"].items()
+            }
+            if x.cmd == "receipt":
+                checks = {name: c["current"] for name, c in view["checks"].items()}
+                valid = (
+                    t["state"] == "DELIVERED" and bool(checks) and all(checks.values())
+                )
+                print(
+                    json.dumps(
+                        {
+                            "task": x.id,
+                            "state": t["state"],
+                            "checks": checks,
+                            "current": valid,
+                        }
+                    )
+                )
+                return 0 if valid else 1
+            print(json.dumps(view, indent=2))
+            return 0
+        if "queue" in t and x.cmd == "resume":
+            raise ValueError("inspect and requeue blocked queue tasks explicitly")
+        if x.cmd == "resume":
+            if not pathlib.Path(t["worktree"]).is_dir():
+                raise ValueError("checkout is missing")
+            if t["state"] != "BLOCKED":
+                raise ValueError("only BLOCKED tasks can resume")
+            t.update(state="IMPLEMENTING", updated=now())
+            t.pop("blocker", None)
+            save(data)
+            print(
+                json.dumps({k: v for k, v in t.items() if k != "checkpoint"}, indent=2)
+            )
+            return 0
+        if x.cmd == "phase":
+            operation_lock = task_lock(x.id)
+            if (
+                "queue" in t
+                and t["state"] in ("PLANNING", "BLOCKED")
+                and x.state != "BLOCKED"
+            ):
+                raise ValueError("use take, dispatch or requeue for queued tasks")
+            if x.state not in TRANSITIONS[t["state"]]:
+                raise ValueError("invalid phase transition")
+            if x.state == "VERIFYING" and not t["checks"]:
+                raise ValueError("declare checks before VERIFYING")
+            if x.state == "DELIVERED":
+                root, fp = fingerprint(t["worktree"])
+                if "queue" in t and (
+                    t["worktree"] != root or branch(root) != t["queue"]["branch"]
+                ):
+                    raise ValueError("queue worktree changed")
+                if not t["checks"] or not all(
+                    c.get("ok") and c.get("current") and c.get("fingerprint") == fp
+                    for c in t["checks"].values()
+                ):
+                    raise ValueError(
+                        "DELIVERED requires passing declared checks on current tree"
+                    )
+                t["delivered_at"] = now()
+            t.update(state=x.state, updated=now())
+            if x.state == "BLOCKED":
+                t["blocker"] = x.reason
+        elif x.cmd == "defer":
+            t["questions"].append(x.question)
+        elif x.cmd in ("declare", "check", "recheck"):
+            cmd = x.argv[1:] if x.argv and x.argv[0] == "--" else x.argv
+            if x.cmd == "declare" and not cmd:
+                raise ValueError("provide argv after --")
+            if x.cmd == "declare":
+                if t["state"] in ("VERIFYING", "DELIVERED"):
+                    raise ValueError("cannot declare checks in this phase")
+                if x.name in t["checks"] and t["checks"][x.name].get(
+                    "argv_digest"
+                ) != argv_digest(cmd):
+                    raise ValueError("check name already declared with different argv")
+                t["checks"].setdefault(
+                    x.name,
+                    {
+                        "argv_digest": argv_digest(cmd),
+                        "attempts": 0,
+                        "ok": False,
+                        "current": False,
+                    },
+                )
+            else:
+                if x.name not in t["checks"]:
+                    raise ValueError("check must be declared first")
+                if x.cmd == "recheck":
+                    if "queue" not in t or t["state"] != "DELIVERED":
+                        raise ValueError("only delivered queue tasks can be rechecked")
+                    if any(
+                        other["state"] in ("IMPLEMENTING", "VERIFYING")
+                        and owner_queue.overlap(other["worktree"], t["worktree"])
+                        for other in data["tasks"].values()
+                    ):
+                        raise ValueError("worktree reserved")
+                elif t["state"] != "VERIFYING":
+                    raise ValueError("checks require VERIFYING phase")
+                if not cmd:
+                    raise ValueError("provide argv after --")
+                rec = t["checks"][x.name]
+                if argv_digest(cmd) != rec.get("argv_digest"):
+                    raise ValueError("check argv differs from declaration")
+                operation_lock = task_lock(x.id)
+                root, before = fingerprint(t["worktree"])
+                if root != t["worktree"] or (
+                    "queue" in t and branch(root) != t["queue"]["branch"]
+                ):
+                    raise ValueError("worktree changed")
+                rec.update(current=False, ok=False)
+                if rec.get("tree") != before:
+                    rec["attempts"] = 0
+                    rec["tree"] = before
+                if rec["attempts"] >= 3:
+                    raise ValueError("retry limit reached for this check on this tree")
+                save(data)
+                fcntl.flock(lock, fcntl.LOCK_UN)
+                os.close(lock)
+                try:
+                    result = subprocess.run(
+                        cmd,
+                        cwd=t["worktree"],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=TIMEOUT,
+                        check=False,
+                    )
+                    rc = result.returncode
+                    outcome = "passed" if rc == 0 else "nonzero_exit"
+                except subprocess.TimeoutExpired:
+                    rc, outcome = 124, "timeout"
+                except OSError:
+                    rc, outcome = 127, "launch_error"
+                lock, data = locked_data()
+                t = task(data, x.id)
+                rec = t["checks"][x.name]
+                try:
+                    _, after = fingerprint(t["worktree"])
+                except (OSError, subprocess.SubprocessError):
+                    after = None
+                if rc == 0 and before != after:
+                    outcome = "tree_changed"
+                passed = outcome == "passed"
+                history = rec.setdefault("history", [])
+                history.append(
+                    [
+                        now(),
+                        outcome,
+                        bool(rec.get("attempts") and rec.get("outcome") != "passed"),
+                    ]
+                )
+                del history[:-32]
+                rec.update(
+                    attempts=rec.get("attempts", 0) + (not passed),
+                    outcome=outcome,
+                    ok=passed,
+                    current=passed,
+                    fingerprint=before,
+                    time=now(),
+                )
+                save(data)
+                print(f"{x.name}: {'PASS' if rec['ok'] else 'FAIL'}")
+                if not rec["ok"]:
+                    print(outcome, file=sys.stderr)
+                    return 1
+        elif x.cmd == "retro":
+            data["lessons"].append(
+                {
+                    "project": t["project"],
+                    "task": x.id,
+                    "checks": len(t["checks"]),
+                    "text": x.lesson,
+                    "time": now(),
+                }
+            )
+        t["updated"] = now()
+        save(data)
+        return 0
+    except (ValueError, OSError, subprocess.SubprocessError) as e:
+        print(str(e), file=sys.stderr)
+        return 1
+    finally:
+        if "operation_lock" in locals():
+            os.close(operation_lock)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

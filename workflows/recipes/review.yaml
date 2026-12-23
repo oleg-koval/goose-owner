@@ -1,0 +1,11 @@
+version: "1.0.0"
+title: "Review"
+description: "Review a change for verified correctness and security issues."
+instructions: |
+  Inspect the exact diff and relevant callers. Report only actionable findings verified against current code, ordered by severity with file and line. Do not edit. If none, say so and list what you checked.
+prompt: "Inspect the exact diff and relevant callers. Report only actionable correctness or security findings verified against current code, ordered by severity with file and line. Do not edit. If none, say so and list what you checked."
+extensions:
+  - type: builtin
+    name: developer
+    timeout: 300
+    bundled: true

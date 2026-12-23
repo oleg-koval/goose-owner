@@ -1,0 +1,37 @@
+#!/bin/bash
+# Exercise the release in a disposable HOME, never the caller's Owner installation.
+set -euo pipefail
+cd "$(dirname "$0")"
+goose_bin=$(command -v goose)
+[[ $goose_bin = /* ]]
+export GOOSE_OWNER_BIN="$goose_bin" GOOSE_DISABLE_KEYRING=1 PYTHONDONTWRITEBYTECODE=1
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GOOSE_OWNER_STATE GOOSE_PATH_ROOT
+home=$(mktemp -d)
+export HOME="$home" PATH="$home/.local/bin:$PATH" TMPDIR="$home/"
+b="$HOME/.local/share/goose-owner"
+mkdir -p "$HOME/.config/goose"
+printf 'DO_NOT_IMPORT: true\n' > "$HOME/.config/goose/config.yaml"
+/usr/bin/python3 install.py --check
+[[ ! -e $b ]]
+/usr/bin/python3 install.py
+if /usr/bin/python3 install.py >/dev/null 2>&1; then exit 1; fi
+/usr/bin/python3 - <<'PY'
+from pathlib import Path
+import json
+h=Path.home()
+p=h/'.local/share/goose-owner/profile/config/config.yaml'
+c=json.loads(p.read_bytes())
+assert p.stat().st_mode & 0o777==0o600
+assert 'DO_NOT_IMPORT' not in c and 'providers' not in c
+assert (h/'.config/goose/config.yaml').read_text()=='DO_NOT_IMPORT: true\n'
+assert len(c['slash_commands'])==15 and all(Path(item['recipe_path']).is_file() for item in c['slash_commands'])
+assert len(list((p.parent/'agents').glob('*.md')))==6
+assert not (h/'Library/LaunchAgents').exists()
+assert not (h/'.local/state/goose-owner/night.json').exists()
+PY
+goose-owner --version
+for recipe in "$b"/profile/config/recipes/*.yaml; do goose-owner recipe validate "$recipe" >/dev/null; done
+for suite in bridge control; do (cd "$suite" && /usr/bin/python3 -B -m unittest discover -q); done
+./integration
+printf 'Isolated install and checks passed. Temporary home: %s\n' "$home"

@@ -1,0 +1,16 @@
+version: "1.0.0"
+title: "Research"
+description: "Answer a bounded project question from local evidence."
+instructions: |
+  Inspect relevant local source, docs, callers and tests. Use public primary sources when relevant. Separate observed facts from inference; cite file paths and sources. Do not write files or upload private data. Report uncertainty and the next useful check.
+prompt: "{{ task }}"
+parameters:
+  - key: task
+    input_type: string
+    requirement: required
+    description: User's research question and authorized scope
+extensions:
+  - type: builtin
+    name: developer
+    timeout: 300
+    bundled: true

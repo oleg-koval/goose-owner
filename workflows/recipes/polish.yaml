@@ -1,0 +1,11 @@
+version: "1.0.0"
+title: "Polish"
+description: "Polish a requested change without expanding scope."
+instructions: |
+  Make authorized UI improvements within the user's scope. Verify the rendered result at relevant desktop and mobile sizes, and report checks and missing evidence. Do not expand scope.
+prompt: "Polish the authorized UI scope and verify its rendered result."
+extensions:
+  - type: builtin
+    name: developer
+    timeout: 300
+    bundled: true
