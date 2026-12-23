@@ -152,12 +152,17 @@ class NightTests(unittest.TestCase):
             self.tick(self.approve("a"))["results"]["a"], "tests_failed_or_empty"
         )
 
-    def test_deadline_and_parent_loss(self):
-        command = ["/bin/sh", "-c", "touch alive; sleep 1; touch orphan"]
+    def test_deadline(self):
+        # The deadline includes supervisor startup; the child may never launch.
+        command = ["/bin/sh", "-c", "sleep 1; touch orphan"]
         self.assertEqual(
             night.execute(command, self.root, self.env, 0.3, (), b"fixture"), "timeout"
         )
-        (self.root / "alive").unlink()
+        time.sleep(1.3)
+        self.assertFalse((self.root / "orphan").exists())
+
+    def test_parent_loss(self):
+        command = ["/bin/sh", "-c", "touch alive; sleep 1; touch orphan"]
         code = 'import night,os,sys; night.execute(sys.argv[2:],sys.argv[1],dict(os.environ),10,(),b"fixture")'
         with subprocess.Popen(
             [sys.executable, "-B", "-c", code, str(self.root), *command],
