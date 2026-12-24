@@ -19,6 +19,7 @@ LINKS = {
     "goose-owner-task": "control/control.py",
     "goose-owner-insights": "control/insights.py",
 }
+EXECUTABLES = {"goose-owner", "control/control.py", "insights.py", "bridge/owner.py"}
 
 
 def require(ok, message):
@@ -34,18 +35,12 @@ def source(name):
     return path
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--check", action="store_true", help="validate the source without installing"
-    )
-    args = parser.parse_args()
-    settings = json.loads(source("settings.json").read_text())
+def layout(settings):
     require(
         settings["schema"] == 1 and isinstance(settings["hooks"], bool),
         "Unsupported settings",
     )
-    config = settings["goose"]
+    config = settings["goose"].copy()
     require(
         set(config)
         == {
@@ -94,6 +89,17 @@ def main():
             "hooks/hooks.json",
         ]:
             files["bridge/" + name] = PLUGIN / name
+    return files, config
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--check", action="store_true", help="validate the source without installing"
+    )
+    args = parser.parse_args()
+    settings = json.loads(source("settings.json").read_text())
+    files, config = layout(settings)
     for name in files:
         source(name)
     print(
@@ -115,12 +121,7 @@ def main():
         target.parent.mkdir(parents=True, exist_ok=True)
         with target.open("xb") as out:
             out.write(source(name).read_bytes())
-        if name in (
-            "goose-owner",
-            "control/control.py",
-            "insights.py",
-            "bridge/owner.py",
-        ):
+        if name in EXECUTABLES:
             target.chmod(0o700)
     # JSON is a YAML subset. Serialize paths, never interpolate shell input.
     with (CONFIG / "config.yaml").open("x") as out:

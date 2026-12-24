@@ -32,6 +32,6 @@ assert not (h/'.local/state/goose-owner/night.json').exists()
 PY
 goose-owner --version
 for recipe in "$b"/profile/config/recipes/*.yaml; do goose-owner recipe validate "$recipe" >/dev/null; done
-for suite in bridge control; do (cd "$suite" && /usr/bin/python3 -B -m unittest discover -q); done
+for suite in bridge control tools; do (cd "$suite" && /usr/bin/python3 -B -m unittest discover -q); done
 ./integration
 printf 'Isolated install and checks passed. Temporary home: %s\n' "$home"

@@ -10,7 +10,29 @@
 
 Goose Owner is a separate engineering profile for the Goose CLI. It records the Git tree behind a passing check and flags stale evidence when the tree changes.
 
-[Download](https://github.com/oleg-koval/goose-owner/releases/latest) · [Try the demo](#try-the-demo) · [Install](#install-in-a-new-profile) · [Commands](#a-normal-day) · [Safety](SECURITY.md) · [Controller guide](control/README.md)
+[Three-minute demo](#three-minute-demo) · [Homebrew](#homebrew-on-macos) · [Discussions](https://github.com/oleg-koval/goose-owner/discussions) · [Download](https://github.com/oleg-koval/goose-owner/releases/latest) · [Try the demo](#try-the-demo) · [Install](#install-in-a-new-profile) · [Commands](#a-normal-day) · [Safety](SECURITY.md) · [Controller guide](control/README.md)
+
+![A passing receipt becomes stale after one edit, without rerunning the test](docs/assets/receipt.gif)
+
+[Watch the 30-second demo](https://oleg-koval.github.io/goose-owner/#watch) · [Read the transcript](https://oleg-koval.github.io/goose-owner/#transcript)
+
+## Three-minute demo
+
+1. **Get the files.** Use [Homebrew](#homebrew-on-macos) or [verify and unpack the ZIP](#verify-the-download). The demo needs macOS, Git and `/usr/bin/python3`, not an AI account. Just browsing? [Step through the snapshots](https://oleg-koval.github.io/goose-owner/#snapshots).
+2. **Run one command.** Run `goose-owner-demo` with Homebrew, or `/usr/bin/python3 tools/demo.py` in the extracted ZIP. Neither installs a profile.
+3. **Compare the two `search-api` receipts.** Look for `unit: PASS`, then `current: true`. Changing `ready` to `draft` leaves the task delivered but flips `current` to `false` (receipt exit 1). The demo itself should exit successfully. In the morning report, find the stale check and the separate blocked release.
+
+## Homebrew on macOS
+
+This third-party tap lives in this repository. [Review the formula](Formula/goose-owner.rb) first. It installs the **v0.1.0** demo and setup helper, not Goose, a provider, a schedule or an Owner profile.
+
+```bash
+brew tap oleg-koval/goose-owner https://github.com/oleg-koval/goose-owner.git
+brew install oleg-koval/goose-owner/goose-owner
+goose-owner-demo
+```
+
+For an optional fresh installation, install stock Goose CLI first. Review `$(brew --prefix goose-owner)/libexec`, then run `goose-owner-setup --check`. Run `goose-owner-setup` only when ready to create a new profile. Follow the PATH and provider steps [below](#install-in-a-new-profile). Homebrew upgrades and uninstalls affect only the packaged helpers. The [profile upgrade tool](UPGRADE.md) is in this checkout, not the original v0.1.0 ZIP.
 
 ## Verify the download
 
@@ -66,6 +88,15 @@ goose-owner session
 
 The installer creates `~/.local/share/goose-owner/` and three links under `~/.local/bin`: `goose-owner`, `goose-owner-task`, `goose-owner-insights`. It refuses an existing install, state directory or conflicting link. It never imports or links your usual Goose configuration or authentication. The launcher sets a separate Goose path root; inherited environment credentials, system keychains and available external tools are not isolated by that setting. Check provider terms and cost before starting a session. No scheduler is installed automatically.
 
+## Example workflows
+
+| Situation | Try this in an Owner session | What to inspect |
+| --- | --- | --- |
+| Fix a regression | `/fix Reproduce the empty-title bug with a failing test. Fix it locally. No workers or publishing.` | Compare the failure and the passing rerun. Use `/finish` to check the latest tree. |
+| Hand off work | Save a [checkpoint](control/README.md) with a nonsecret goal, done and next. In a later session use `/resume TASK_ID`. | Confirm the worktree and branch before continuing. Notes are not authorization. |
+| Plan two tasks | `/queue Plan a parser fix and a docs correction. Lead only; no workers.` | Review dependencies and use separate worktrees before authorizing parallel work. |
+| Review yesterday | `/morning` then `/review Inspect the stale task and explain the diff. Do not publish.` | Distinguish stale evidence from a failing check. Review overnight candidates manually. |
+
 ## A normal day
 
 Start with `/morning`. Ask for an outcome, scope, verification and explicit boundaries. For example:
@@ -103,7 +134,7 @@ Foreground Codex delegation and overnight candidates require a compatible CLI at
 
 ## Maintenance
 
-Run `./verify` on macOS and `ruff check --target-version py39 .` before proposing changes. The test suite includes intentional failing child commands; look for the suite and integration exit status. Test fixtures never need real model calls. The verification script prints its temporary home for inspection. Keep runtime files outside the source tree. No automated update or in-place migration is provided. To retire the profile, cancel pending plans, disable its schedule, check for active workers, then remove only matching launcher links and archive the Owner profile and private state separately. Stock Goose remains available.
+Run `./verify` on macOS and `ruff check --target-version py39 .` before proposing changes. The test suite includes intentional failing child commands; look for the suite and integration exit status. Test fixtures never need real model calls. The verification script prints its temporary home for inspection. Keep runtime files outside the source tree. For a matching public profile, use the [opt-in upgrade and rollback guide](UPGRADE.md). No automatic updates or state migrations. To retire the profile, cancel pending plans, disable its schedule, check for active workers, then remove only matching launcher links and archive the Owner profile and private state separately. Stock Goose remains available.
 
 See [security and distribution notes](SECURITY.md) before sharing.
 

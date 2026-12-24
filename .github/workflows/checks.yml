@@ -31,3 +31,11 @@ jobs:
           echo "$RUNNER_TEMP/stock" >> "$GITHUB_PATH"
       - name: Check ZIP, receipt drift, isolated install, recipes and tests
         run: tools/check-package 0.0.0 "$(mktemp -d)"
+      - name: Test Homebrew tap and pinned release without installing a profile
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_ANALYTICS: '1'
+        run: |
+          brew tap oleg-koval/goose-owner "file://$GITHUB_WORKSPACE"
+          brew install oleg-koval/goose-owner/goose-owner
+          brew test oleg-koval/goose-owner/goose-owner

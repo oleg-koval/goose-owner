@@ -51,6 +51,7 @@
       header {
         background: #12141f;
       }
+      video { display: block; width: 100%; aspect-ratio: 16 / 9; background: #10121d; border-radius: 14px; }
       header img {
         width: 100%;
         display: block;
@@ -219,7 +220,12 @@
       <section>
         <div class="eyebrow">01 / A captured CLI session</div>
         <h1>One edit changes the answer.</h1>
-        <p>
+        <video id="watch" controls playsinline preload="none" poster="assets/social-card.png" aria-label="Goose Owner receipt demo, 30 seconds, silent">
+          <source src="assets/demo.mp4" type="video/mp4" />
+          <a href="assets/demo.mp4">Download the silent demo</a>
+        </video>
+        <p>30 seconds · Silent · <a href="#transcript">CLI transcript</a> · <a href="https://github.com/oleg-koval/goose-owner#three-minute-demo">Three-minute tutorial</a></p>
+        <p id="snapshots">
           A check passed for <code>search-api</code>. Now someone changes a
           file. Switch between these snapshots to see what the next session
           knows.
@@ -330,12 +336,22 @@ goose-owner session</pre
     <footer>
       Goose Owner by <a href="https://github.com/oleg-koval">Oleg Koval</a> · Independent profile for Goose CLI · macOS<br />
       <a href="https://github.com/oleg-koval/goose-owner#readme">README</a> ·
+      <a href="https://github.com/oleg-koval/goose-owner/discussions">Discussions</a> ·
       <a href="https://github.com/oleg-koval/goose-owner/issues">Issues</a> ·
       <a href="https://github.com/oleg-koval/goose-owner/blob/main/CONTRIBUTING.md">Contribute</a> ·
       <a href="https://github.com/oleg-koval/goose-owner/blob/main/LICENSE">Apache-2.0</a> ·
       <a href="https://github.com/oleg-koval/goose-owner">GitHub</a>
     </footer>
     <script>
+      function revealTranscript() {
+        if (location.hash === "#transcript") {
+          const transcript = document.getElementById("transcript");
+          transcript.closest("details").open = true;
+          transcript.scrollIntoView();
+        }
+      }
+      window.addEventListener("hashchange", revealTranscript);
+      revealTranscript();
       const buttons = [...document.querySelectorAll("nav button")];
       const frames = document.querySelectorAll("figure");
       buttons.forEach(
