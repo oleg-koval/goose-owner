@@ -37,7 +37,7 @@ Edit a tracked file and run just the second line again. Compare `recorded` with 
 
 ## Homebrew on macOS
 
-This third-party tap lives in this repository. [Review the formula](Formula/goose-owner.rb) first. It installs the pinned demo and setup helper, not Goose, a provider, a schedule or an Owner profile.
+This third-party tap lives in this repository. [Review the formula](Formula/goose-owner.rb) first. It installs `git-receipt`, the demo and the setup helper, not Goose, a provider, a schedule or an Owner profile.
 
 ```bash
 brew tap oleg-koval/goose-owner https://github.com/oleg-koval/goose-owner.git
