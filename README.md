@@ -35,6 +35,25 @@ Edit a tracked file and run just the second line again. Compare `recorded` with 
 
 `run` starts the command at the repository root without a shell. It replaces the previous result for that name before starting. Use a distinct name for each command. A pass requires exit 0 within 300 seconds and matching before/after fingerprints. Output goes to your terminal. Private receipts live under `~/.local/state/git-receipt` or an absolute `GIT_RECEIPT_STATE` outside the checkout. No Goose profile or account required.
 
+### Does the base branch already have this fix?
+
+Available from the source checkout, not the v0.2.0 ZIP or Homebrew package. Run the checkout’s `git-receipt` executable from your topic branch:
+
+```bash
+git receipt show unit              # Does the last pass still apply here?
+git receipt compare --base main    # Do my committed changes differ from main?
+```
+
+These are independent questions. `compare` doesn’t require a receipt, run tests or update the base. Use `--base origin/main` for a remote-tracking branch after refreshing it yourself. Add `--json` for commit IDs and counts without filenames.
+
+Suppose another PR applied your five-file fix and changed a sixth file. Comparing entire trees shows a difference. `compare` looks only at paths with net changes between the merge base and HEAD. If all five match the base tip, it reports that match. Renames count as deletion and addition. A later edit to one of those five files counts as a difference, even if the fix is still present.
+
+- **0:** Clean checkout and no differing branch paths. This includes branches with no net changes since the merge base.
+- **1:** At least one path differs or Git reports uncommitted changes, including nonignored untracked files. Review before deciding whether to open a PR.
+- **2:** Comparison unavailable, for example a missing or ambiguous branch, shallow history or no unique merge base.
+
+A match doesn’t prove a PR was merged or deployed. If a merged fix was later reverted, the branch may still have no changes since the merge base. Check the history before dropping work.
+
 ## Homebrew on macOS
 
 This third-party tap lives in this repository. [Review the formula](Formula/goose-owner.rb) first. It installs `git-receipt`, the demo and the setup helper, not Goose, a provider, a schedule or an Owner profile.

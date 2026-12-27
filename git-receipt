@@ -242,6 +242,102 @@ def show(name, explain=False, verbose=False):
         os.close(lockfd)
 
 
+def compare(base, as_json):
+    root = locate_root()
+
+    def git(*args):
+        return control.git(root, "--no-optional-locks", "--no-replace-objects", *args)
+
+    def changed_paths(left, right):
+        # A rename changes two entries. Keep raw bytes: filenames can contain newlines.
+        paths = git(
+            "diff-tree",
+            "-r",
+            "--name-only",
+            "--no-commit-id",
+            "-z",
+            "--no-renames",
+            "--ignore-submodules=none",
+            "--no-ext-diff",
+            left,
+            right,
+            "--",
+        )
+        return set(filter(None, paths.split(b"\0")))
+
+    try:
+        git("check-ref-format", "refs/heads/" + base)
+        candidates = (
+            [base]
+            if base.startswith(("refs/heads/", "refs/remotes/"))
+            else ["refs/heads/" + base, "refs/remotes/" + base]
+        )
+        refs = git("for-each-ref", "--format=%(refname)", *candidates).splitlines()
+        matches = [ref for ref in candidates if os.fsencode(ref) in refs]
+        if len(matches) != 1:
+            fail(
+                "specify one existing local or remote-tracking branch (use a full ref if ambiguous)"
+            )
+        ref = matches[0]
+
+        def tips():
+            return (
+                git("rev-parse", "HEAD^{commit}", ref + "^{commit}")
+                .decode()
+                .splitlines()
+            )
+
+        head, target = tips()
+        if git("rev-parse", "--is-shallow-repository").strip() != b"false":
+            fail("comparison requires a complete Git history")
+        ancestors = git("merge-base", "--all", head, target).decode().splitlines()
+        if len(ancestors) != 1:
+            fail("comparison requires a single merge base")
+        ancestor = ancestors[0]
+        changed = changed_paths(ancestor, head)
+        different = changed.intersection(changed_paths(target, head))
+        dirty = bool(
+            git(
+                "status",
+                "--porcelain=v1",
+                "-z",
+                "--untracked-files=normal",
+                "--ignore-submodules=none",
+            )
+        )
+        if tips() != [head, target]:
+            fail("branch moved during comparison; try again")
+    except subprocess.SubprocessError:
+        fail(
+            "cannot compare branches; check the base name, history and common ancestor"
+        )
+
+    result = {
+        "base_ref": ref,
+        "base_commit": target,
+        "head_commit": head,
+        "merge_base": ancestor,
+        "changed_paths": len(changed),
+        "differing_paths": len(different),
+        "dirty": dirty,
+    }
+    if as_json:
+        print(json.dumps(result, indent=2))
+    else:
+        print(f"Base: {ref} ({target[:12]}) | HEAD: {head[:12]}")
+        if not changed:
+            print("No net committed changes since the merge base.")
+        elif different:
+            print(
+                f"{len(different)} of {len(changed)} branch paths differ from the base. Review the diff."
+            )
+        else:
+            print(f"All {len(changed)} changed paths match the base.")
+        if dirty:
+            print("Warning: uncommitted changes are outside this comparison.")
+    return int(bool(different) or dirty)
+
+
 def main():
     parser = argparse.ArgumentParser(prog="git-receipt")
     sub = parser.add_subparsers(dest="action", required=True)
@@ -257,7 +353,19 @@ def main():
     options = show_parser.add_mutually_exclusive_group()
     options.add_argument("--explain", action="store_true")
     options.add_argument("--verbose", action="store_true")
+    branch_parser = sub.add_parser(
+        "compare",
+        help="compare branch changes with a local or remote-tracking base, without running checks",
+    )
+    branch_parser.add_argument(
+        "--base", required=True, help="branch such as main or origin/main"
+    )
+    branch_parser.add_argument(
+        "--json", action="store_true", help="include commit IDs and path counts"
+    )
     args = parser.parse_args()
+    if args.action == "compare":
+        return compare(args.base, args.json)
     if args.action == "run":
         command = args.command
         if command and command[0] == "--":
