@@ -109,9 +109,36 @@ def save(path, record):
             pass
 
 
-def snapshot(root):
+def normalize_scopes(values):
+    if not isinstance(values, list) or not all(isinstance(v, str) for v in values):
+        fail("invalid receipt scope")
+    scopes = sorted({v.rstrip("/") for v in values})
+    for scope in scopes:
+        if any(
+            part.lower() in ("", ".", "..", ".git") for part in scope.split("/")
+        ) or any(ch in scope for ch in ":*?[]\\\0"):
+            fail("scope must be a literal repository-relative file or directory")
+    return scopes
+
+
+def require_tracked(root, scopes):
+    if not scopes:
+        return
     try:
-        absolute, identity = control.snapshot(root)
+        names = control.git(
+            root, "--literal-pathspecs", "ls-files", "--cached", "-z", "--", *scopes
+        ).split(b"\0")
+    except subprocess.SubprocessError:
+        fail("cannot read scope from the index")
+    for scope in scopes:
+        raw = os.fsencode(scope)
+        if not any(n == raw or n.startswith(raw + b"/") for n in names):
+            fail("each scope must contain a tracked file; check spelling and case")
+
+
+def snapshot(root, scopes):
+    try:
+        absolute, identity = control.snapshot(root, scopes)
         if not isinstance(identity, dict) or not isinstance(
             identity.get("fingerprint"), str
         ):
@@ -121,7 +148,7 @@ def snapshot(root):
         return None, None, "checkout_unavailable"
 
 
-def run(name, argv):
+def run(name, argv, scopes, recheck):
     safe_name(name)
     if not argv or any(not isinstance(arg, str) or "\0" in arg for arg in argv):
         fail("run requires a non-empty command after --")
@@ -129,11 +156,27 @@ def run(name, argv):
     path, lock_path = paths(root, name)
     lockfd = locked(lock_path)
     try:
-        absolute, identity, reason = snapshot(root)
+        digest = control.argv_digest(argv)
+        if recheck:
+            try:
+                prior = json.loads(path.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                fail("no prior run for this checkout and name")
+            if (
+                not isinstance(prior, dict)
+                or prior.get("argv_digest") != digest
+                or prior.get("scopes", []) != scopes
+            ):
+                fail(
+                    "command or scope differs from the previous run; use run to replace it"
+                )
+        require_tracked(root, scopes)
+        absolute, identity, reason = snapshot(root, scopes)
         # Persist an invalid state before invoking anything, so interruption cannot retain a pass.
         record = {
             "identity": identity,
-            "argv_digest": control.argv_digest(argv),
+            "argv_digest": digest,
+            "scopes": scopes,
             "fingerprint": identity.get("fingerprint") if identity else None,
             "ok": False,
             "current": False,
@@ -157,7 +200,7 @@ def run(name, argv):
             command_outcome, exit_code = "could_not_start", None
             print("git-receipt: command could not start: " + str(exc), file=sys.stderr)
 
-        after_root, after_identity, after_reason = snapshot(root)
+        after_root, after_identity, after_reason = snapshot(root, scopes)
         unchanged = (
             not after_reason
             and after_root == absolute
@@ -205,7 +248,6 @@ def show(name, explain=False, verbose=False):
             return 1
         except (OSError, ValueError) as exc:
             fail("receipt is unreadable or corrupt: " + str(exc))
-        absolute, live_identity, unavailable = snapshot(root)
         if not isinstance(record, dict) or record.get("outcome") not in {
             "running",
             "passed",
@@ -217,6 +259,8 @@ def show(name, explain=False, verbose=False):
             "snapshot_failed_after_run",
         }:
             fail("invalid receipt")
+        scopes = normalize_scopes(record.get("scopes", []))
+        absolute, live_identity, unavailable = snapshot(root, scopes)
         passed = record["outcome"] == "passed"
         saved = record.get("identity")
         if (
@@ -232,11 +276,13 @@ def show(name, explain=False, verbose=False):
         if absolute != root:
             unavailable = "checkout_unavailable"
         result = control.explain_check(record, live_identity, unavailable)
+        result["scope_count"] = len(scopes)
         valid = result["current"]
         if explain or verbose:
             print(json.dumps(result, indent=2))
         else:
-            print("PASS" if valid else "NOT PASS: " + result["reason"])
+            message = "PASS" if valid else "NOT PASS: " + result["reason"]
+            print(message + (f" (scoped: {len(scopes)})" if scopes else ""))
         return 0 if valid else 1
     finally:
         os.close(lockfd)
@@ -332,7 +378,11 @@ def compare(base, as_json):
                 f"{len(different)} of {len(changed)} branch paths differ from the base. Review the diff."
             )
         else:
-            print(f"All {len(changed)} changed paths match the base.")
+            print(
+                "The only changed path matches the base."
+                if len(changed) == 1
+                else f"All {len(changed)} changed paths match the base."
+            )
         if dirty:
             print("Warning: uncommitted changes are outside this comparison.")
     return int(bool(different) or dirty)
@@ -341,11 +391,23 @@ def compare(base, as_json):
 def main():
     parser = argparse.ArgumentParser(prog="git-receipt")
     sub = parser.add_subparsers(dest="action", required=True)
-    run_parser = sub.add_parser(
-        "run", help="run an exact argv and record its checkout receipt"
-    )
-    run_parser.add_argument("name")
-    run_parser.add_argument("command", nargs=argparse.REMAINDER)
+    for action, help_text in [
+        ("run", "record a new check"),
+        ("recheck", "rerun only the same command and scopes"),
+    ]:
+        runner = sub.add_parser(
+            action,
+            allow_abbrev=False,
+            help=help_text,
+            usage=f"git-receipt {action} NAME [--scope PATH ...] -- COMMAND [ARG ...]",
+        )
+        runner.add_argument("name")
+        runner.add_argument(
+            "--scope",
+            action="append",
+            default=[],
+            help="literal tracked file or directory from repository root; repeatable",
+        )
     show_parser = sub.add_parser(
         "show", help="inspect a receipt without rerunning its command"
     )
@@ -363,14 +425,18 @@ def main():
     branch_parser.add_argument(
         "--json", action="store_true", help="include commit IDs and path counts"
     )
-    args = parser.parse_args()
+    tokens = sys.argv[1:]
+    command = []
+    if tokens and tokens[0] in ("run", "recheck") and "--" in tokens:
+        split = tokens.index("--")
+        tokens, command = tokens[:split], tokens[split + 1 :]
+    args = parser.parse_args(tokens)
     if args.action == "compare":
         return compare(args.base, args.json)
-    if args.action == "run":
-        command = args.command
-        if command and command[0] == "--":
-            command = command[1:]
-        return run(args.name, command)
+    if args.action in ("run", "recheck"):
+        return run(
+            args.name, command, normalize_scopes(args.scope), args.action == "recheck"
+        )
     return show(args.name, args.explain, args.verbose)
 
 

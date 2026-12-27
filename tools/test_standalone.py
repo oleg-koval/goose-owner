@@ -60,6 +60,112 @@ class StandaloneReceiptTests(unittest.TestCase):
             text=True,
         )
 
+    def test_recheck_requires_matching_argv_and_invalidates_pass(self):
+        marker = self.base / "counter"
+        cmd = [
+            sys.executable,
+            "-c",
+            f'from pathlib import Path; p=Path({str(marker)!r}); p.write_text("x" + (p.read_text() if p.exists() else "")); assert Path("tracked.txt").read_text().strip()=="baseline"',
+        ]
+        self.assertEqual(self.cli("recheck", "unit", "--", *cmd).returncode, 2)
+        self.assertFalse(marker.exists())
+        self.assertEqual(self.cli("run", "unit", "--", *cmd).returncode, 0)
+        self.assertEqual(self.cli("recheck", "unit").returncode, 2)
+        self.assertEqual(self.cli("recheck", "unit", "--", *cmd, "extra").returncode, 2)
+        self.assertEqual(self.cli("show", "unit").returncode, 0)
+        self.assertEqual(marker.read_text(), "x")
+        self.assertNotIn(str(marker), next(self.state.rglob("*.json")).read_text())
+        (self.repo / "tracked.txt").write_text("broken")
+        self.assertEqual(self.cli("recheck", "unit", "--", *cmd).returncode, 1)
+        (self.repo / "tracked.txt").write_text("baseline\n")
+        self.assertEqual(self.cli("show", "unit").returncode, 1)
+        self.assertEqual(self.cli("recheck", "unit", "--", *cmd).returncode, 0)
+        self.assertEqual(marker.read_text(), "xxx")
+
+    def test_scope_inside_outside_and_recheck(self):
+        folder = self.repo / "private dir"
+        folder.mkdir()
+        (folder / "a").write_text("x")
+
+        def git(*args):
+            subprocess.run(["git", *args], cwd=self.repo, env=self.env, check=True)
+
+        git("add", ".")
+        git("commit", "-qm", "add folder")
+        args = ["unit", "--scope", "private dir/", "--", "true"]
+        self.assertEqual(self.cli("run", *args).returncode, 0)
+        self.assertEqual(self.cli("run", "strict", "--", "true").returncode, 0)
+        (self.repo / "tracked.txt").write_text("outside")
+        git("commit", "-qam", "outside")
+        self.assertEqual(self.cli("show", "strict").returncode, 1)
+        shown = self.cli("show", "unit", "--explain")
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        self.assertEqual(json.loads(shown.stdout)["scope_count"], 1)
+        self.assertNotIn("private dir", shown.stdout)
+        self.assertIn("scoped", self.cli("show", "unit").stdout)
+        self.assertEqual(self.cli("recheck", "unit", "--", "true").returncode, 2)
+        (folder / "b").write_text("new")
+        self.assertEqual(self.cli("show", "unit").returncode, 1)
+        self.assertEqual(self.cli("recheck", *args).returncode, 0)
+        git("add", ".")
+        self.assertEqual(self.cli("show", "unit").returncode, 1)
+        self.assertEqual(self.cli("recheck", *args).returncode, 0)
+        (folder / "a").write_text("inside")
+        self.assertEqual(self.cli("show", "unit").returncode, 1)
+
+        git("commit", "-qam", "inside")
+        self.assertEqual(self.cli("show", "unit").returncode, 1)
+        self.assertEqual(self.cli("recheck", *args).returncode, 0)
+        (folder / "a").write_text("second edit")
+        git("commit", "-qam", "another inside change")
+        detail = self.cli("show", "unit", "--explain")
+        self.assertEqual(detail.returncode, 1)
+        self.assertEqual(json.loads(detail.stdout)["changed"], ["head"])
+
+    def test_recheck_legacy_unscoped_receipt(self):
+        self.assertEqual(self.cli("run", "unit", "--", "true").returncode, 0)
+        path = next(self.state.rglob("*.json"))
+        record = json.loads(path.read_text())
+        record.pop("scopes")
+        path.write_text(json.dumps(record))
+        self.assertEqual(self.cli("show", "unit").returncode, 0)
+        self.assertEqual(self.cli("recheck", "unit", "--", "true").returncode, 0)
+
+    def test_invalid_scopes_do_not_execute(self):
+        marker = self.base / "marker"
+        for path in (
+            "",
+            ".",
+            "..",
+            "/tmp",
+            "missing",
+            "*.txt",
+            ":(exclude)tracked.txt",
+            ".git",
+            "a/../tracked.txt",
+        ):
+            with self.subTest(path=path):
+                result = self.cli(
+                    "run", "unit", "--scope", path, "--", "touch", str(marker)
+                )
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertFalse(marker.exists())
+
+    def test_multiple_scopes_and_mutating_command(self):
+        args = ["unit", "--scope", "tracked.txt", "--scope", "also", "--"]
+        (self.repo / "also").write_text("y")
+        subprocess.run(["git", "add", "also"], cwd=self.repo, env=self.env, check=True)
+        self.assertEqual(self.cli("run", *args, "true").returncode, 0)
+        (self.repo / "also").write_text("z")
+        self.assertEqual(self.cli("show", "unit").returncode, 1)
+        self.assertEqual(
+            self.cli(
+                "run", *args, sys.executable, "-c", "open('tracked.txt','w').close()"
+            ).returncode,
+            1,
+        )
+        self.assertEqual(self.cli("show", "unit").returncode, 1)
+
     def test_stale_exit_and_restore(self):
         self.assertEqual(self.cli("run", "unit", "--", "true").returncode, 0)
         (self.repo / "tracked.txt").write_text("private change")

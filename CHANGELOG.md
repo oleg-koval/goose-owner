@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 · 2026-12-28
+
+- Added `git receipt compare --base main` to check whether the paths your branch changed already match the base. This does not establish merge or deployment history.
+- Added `git receipt recheck NAME -- COMMAND`. Supply the original arguments and scopes to rerun a check. No stored command runs automatically.
+- Added repeatable `--scope` options for standalone checks. Whole-checkout verification remains the default.
+- Tested the standalone CLI on Linux and macOS. The full profile remains macOS-only. Try `python3 -B tools/receipt-demo.py` or [walk through the example](https://oleg-koval.github.io/goose-owner/#standalone).
+
 ## 0.2.0 · 2026-12-27
 
 - Added `git-receipt run NAME -- COMMAND` and `git-receipt show NAME --explain` for Git checkouts without Goose. Keep the executable and its sibling `control` directory together.

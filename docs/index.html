@@ -146,7 +146,7 @@
         text-transform: uppercase;
         margin-bottom: 18px;
       }
-      #evidence { white-space: pre-wrap; overflow-wrap: anywhere; }
+      #standalone pre, #evidence { white-space: pre-wrap; overflow-wrap: anywhere; }
       pre {
         background: #1b1b2c;
         color: #ffddac;
@@ -314,6 +314,39 @@ docs-links DELIVERED | current (1/1 checks) | delivered in last 24h
 csv-export DELIVERED | current (1/1 checks) | delivered in last 24h
 </pre>
         </details>
+      </section>
+      <section id="standalone">
+        <div class="eyebrow">git-receipt / macOS and Linux</div>
+        <h2>Would you rerun a check after a README edit?</h2>
+        <p>Two checks read the same file. One watches the whole checkout. The other watches only <code>status.txt</code>. Open each step to see the result.</p>
+        <details>
+          <summary>1. Edit README.md after both checks pass</summary>
+          <pre>$ git receipt run unit -- grep -qx ready status.txt
+$ git receipt run status --scope status.txt -- grep -qx ready status.txt
+# Edit README.md
+$ git receipt show unit
+NOT PASS: fingerprint_changed
+$ git receipt show status
+PASS (scoped: 1)</pre>
+          <p>Only the scoped pass still counts. Keep the default if you’re unsure which files affect the check.</p>
+        </details>
+        <details>
+          <summary>2. Rerun the original check</summary>
+          <pre>$ git receipt recheck unit -- grep -qx ready status.txt
+$ git receipt show unit
+PASS</pre>
+          <p>The check ran again because you supplied the same arguments. Reading a receipt never reruns it.</p>
+        </details>
+        <details>
+          <summary>3. Find out whether main already has the fix</summary>
+          <p>Undo the README edit. A different commit on main includes the fix and an unrelated README change. The comparison below omits the commit IDs.</p>
+          <pre>$ git receipt compare --base main
+The only changed path matches the base.</pre>
+          <p>Both branches have the same version of <code>status.txt</code>. The unrelated edit on main doesn’t affect this comparison.</p>
+        </details>
+        <p>Run the example in a temporary repo from the extracted ZIP:</p>
+        <pre>python3 -B tools/receipt-demo.py</pre>
+        <a href="https://github.com/oleg-koval/goose-owner/discussions/1">Tried it in your repo? Share what happened.</a>
       </section>
       <section id="try">
         <div class="eyebrow">02 / Local demo</div>

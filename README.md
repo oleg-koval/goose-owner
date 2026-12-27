@@ -24,6 +24,8 @@ Goose Owner is a separate engineering profile for the Goose CLI. It records the 
 
 ## Receipts without Goose
 
+The standalone CLI runs on macOS and Linux with Git and Python 3.9+. The full Goose Owner profile still requires macOS. Try `python3 -B tools/receipt-demo.py` from the extracted folder to run a [temporary example](https://oleg-koval.github.io/goose-owner/#standalone) without touching your project.
+
 From the [verified ZIP](#verify-the-download), keep `git-receipt` beside the `control` directory. Add the extracted folder to your PATH, then switch to a trusted Git repository with at least one commit. For example, in a Python project with unittest tests:
 
 ```bash
@@ -35,9 +37,31 @@ Edit a tracked file and run just the second line again. Compare `recorded` with 
 
 `run` starts the command at the repository root without a shell. It replaces the previous result for that name before starting. Use a distinct name for each command. A pass requires exit 0 within 300 seconds and matching before/after fingerprints. Output goes to your terminal. Private receipts live under `~/.local/state/git-receipt` or an absolute `GIT_RECEIPT_STATE` outside the checkout. No Goose profile or account required.
 
+### Rerun a check or limit what it covers
+
+`show` never runs a command. To run the check again after an edit, repeat the original arguments after `--`:
+
+```bash
+git receipt recheck unit -- python3 -B -m unittest discover
+```
+
+`recheck` compares your arguments and scopes with the last run for that checkout and name. A mismatch or missing receipt exits 2 without starting the command. Use `run` to replace the declaration. Receipts store an argument digest, not a command to replay. Review the project before rerunning anything: identical arguments can execute different code after an edit or a PATH change.
+
+By default, even a README edit invalidates the pass. If a check depends only on specific inputs, name them explicitly:
+
+```bash
+git receipt run focused --scope src --scope tests -- python3 -B -m unittest discover
+git receipt show focused --explain
+git receipt recheck focused --scope src --scope tests -- python3 -B -m unittest discover
+```
+
+Each `--scope` must name a literal path relative to the repository root with at least one tracked file. No globs or exclusions. The private receipt saves the paths. `show` labels scoped results and `--explain` reports `scope_count` (zero means the whole checkout), without printing the paths. A scoped fingerprint covers committed entries, tracked and staged changes, and nonignored untracked files within those paths. `head_tree` still identifies the whole committed tree, so it can change while a scoped check stays current.
+
+Scope limits the comparison, **not** what the command can read or write. Include relevant configuration and dependencies or keep the default. Neither mode checks the runtime environment or ignored files. [Tell us what happened in your repo](https://github.com/oleg-koval/goose-owner/discussions/1).
+
 ### Does the base branch already have this fix?
 
-Available from the source checkout, not the v0.2.0 ZIP or Homebrew package. Run the checkout’s `git-receipt` executable from your topic branch:
+Run these from your topic branch:
 
 ```bash
 git receipt show unit              # Does the last pass still apply here?
@@ -68,13 +92,13 @@ For an optional fresh installation, install stock Goose CLI first. Review `$(bre
 
 ## Verify the download
 
-Download **both** `goose-owner-0.2.0.zip` and `goose-owner-0.2.0.zip.sha256` from [v0.2.0](https://github.com/oleg-koval/goose-owner/releases/tag/v0.2.0), not GitHub’s automatic source archives. In the folder containing both files, run:
+Download **both** `goose-owner-0.3.0.zip` and `goose-owner-0.3.0.zip.sha256` from [v0.3.0](https://github.com/oleg-koval/goose-owner/releases/tag/v0.3.0), not GitHub’s automatic source archives. In the folder containing both files, run:
 
 ```bash
-shasum -a 256 -c goose-owner-0.2.0.zip.sha256 && unzip goose-owner-0.2.0.zip
+shasum -a 256 -c goose-owner-0.3.0.zip.sha256 && unzip goose-owner-0.3.0.zip
 ```
 
-Expect `goose-owner-0.2.0.zip: OK`. Stop on any mismatch. This checks file integrity, not the identity of the publisher. Open the extracted `goose-owner-0.2.0` folder for the demo.
+On Linux, use `sha256sum -c goose-owner-0.3.0.zip.sha256` before extracting. Expect `goose-owner-0.3.0.zip: OK`. Stop on any mismatch. This checks file integrity, not the identity of the publisher. Open the extracted `goose-owner-0.3.0` folder for the demo.
 
 ## Try the demo
 

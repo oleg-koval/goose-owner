@@ -16,5 +16,6 @@ cd "$name"
 /usr/bin/python3 tools/demo.py
 /usr/bin/python3 -B tools/demo.py --explain
 test -x git-receipt
+/usr/bin/python3 -B tools/receipt-demo.py
 ./verify
 printf 'Verified %s from %s in %s\n' "$name.zip" "$revision" "$out"

@@ -62,20 +62,43 @@ def git(root, *args):
     ).stdout
 
 
-def snapshot(root):
+def snapshot(root, scopes=()):
     root = os.fsdecode(git(root, "rev-parse", "--show-toplevel").removesuffix(b"\n"))
     commit, tree = git(root, "rev-parse", "HEAD", "HEAD^{tree}").decode().splitlines()
     # Keep the original aggregate encoding so existing Owner receipts remain readable.
     aggregate = hashlib.sha256((commit + "\n").encode())
     parts = {"head": commit}
+    paths = ()
+    if scopes:
+        paths = ("--", *scopes)
+        entries = git(
+            root, "--literal-pathspecs", "ls-tree", "-r", "-z", commit, *paths
+        )
+        parts["head"] = hashlib.sha256(entries).hexdigest()
     for key, flags in [("tracked", ()), ("index", ("--cached",))]:
         diff = git(
-            root, "diff", "--no-ext-diff", "--no-textconv", "--binary", *flags, commit
+            root,
+            "--literal-pathspecs",
+            "diff",
+            "--no-ext-diff",
+            "--no-textconv",
+            "--binary",
+            *flags,
+            commit,
+            *paths,
         )
         aggregate.update(diff)
         parts[key] = hashlib.sha256(diff).hexdigest()
     untracked = hashlib.sha256()
-    names = git(root, "ls-files", "--others", "--exclude-standard", "-z").split(b"\0")
+    names = git(
+        root,
+        "--literal-pathspecs",
+        "ls-files",
+        "--others",
+        "--exclude-standard",
+        "-z",
+        *paths,
+    ).split(b"\0")
     for raw in filter(None, names):
         full = pathlib.Path(root) / os.fsdecode(raw)
         if full.is_symlink():
@@ -88,6 +111,11 @@ def snapshot(root):
             digest.update(raw + b"\0")
             digest.update(value)
     parts["untracked"] = untracked.hexdigest()
+    if scopes:
+        # Outside commits must not invalidate an explicitly limited receipt.
+        aggregate = hashlib.sha256(
+            json.dumps(["scope-v1", scopes, parts], sort_keys=True).encode()
+        )
     return root, {
         "fingerprint": aggregate.hexdigest(),
         "head_tree": tree,
