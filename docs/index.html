@@ -146,6 +146,7 @@
         text-transform: uppercase;
         margin-bottom: 18px;
       }
+      #evidence { white-space: pre-wrap; overflow-wrap: anywhere; }
       pre {
         background: #1b1b2c;
         color: #ffddac;
@@ -258,6 +259,21 @@
               evidence is stale. No tests were rerun, so this is not a new test
               failure.
             </figcaption>
+            <details>
+              <summary>Why did this pass go stale?</summary>
+              <p>One tracked file changed. Git still sees the same committed tree. The two checkout fingerprints tell you which version the check covered.</p>
+              <pre id="evidence">$ goose-owner-task receipt search-api --explain
+unit · selected fields
+Recorded SHA-256
+be336d58fbfafd1ac1637f044b1cf727776a08155fe88724b2ce686f06334689
+Live SHA-256
+c9deb811ddd22e5afa98d7681498af3a71b1513776c36e5a638ac7c6093b1e27
+Committed tree (both)
+ec3fd7292d97b22fbde0d45827d96b5b60c0e4c8
+reason: fingerprint_changed
+changed: tracked</pre>
+              <p>Reproduce this example with <code>/usr/bin/python3 tools/demo.py --explain</code>. Your fixture commit and fingerprints may differ.</p>
+            </details>
           </figure>
           <figure hidden>
             <a href="assets/morning.png"
@@ -308,6 +324,7 @@ csv-export DELIVERED | current (1/1 checks) | delivered in last 24h
           The demo uses temporary Git repositories and deletes its fixtures on
           exit. No provider, install or scheduled job required.
         </p>
+        <p>Want to check your own project without Goose? <a href="https://github.com/oleg-koval/goose-owner#receipts-without-goose">Use git-receipt</a> from the same ZIP.</p>
         <details>
           <summary>Install the full profile</summary>
           <p>

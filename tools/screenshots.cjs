@@ -81,7 +81,7 @@ function draw(output) {
         )
           throw Error("Overflow or image failure");
       }
-      await page.locator("summary").first().click();
+      await page.locator("details:has(#transcript) summary").click();
       if (!(await page.locator("#transcript").isVisible()))
         throw Error("Transcript");
       console.log(

@@ -62,22 +62,97 @@ def git(root, *args):
     ).stdout
 
 
-def fingerprint(root):
-    root = git(root, "rev-parse", "--show-toplevel").decode().strip()
-    h = hashlib.sha256()
-    h.update(git(root, "rev-parse", "HEAD"))
-    h.update(git(root, "diff", "--binary", "HEAD"))
-    h.update(git(root, "diff", "--cached", "--binary", "HEAD"))
+def snapshot(root):
+    root = os.fsdecode(git(root, "rev-parse", "--show-toplevel").removesuffix(b"\n"))
+    commit, tree = git(root, "rev-parse", "HEAD", "HEAD^{tree}").decode().splitlines()
+    # Keep the original aggregate encoding so existing Owner receipts remain readable.
+    aggregate = hashlib.sha256((commit + "\n").encode())
+    parts = {"head": commit}
+    for key, flags in [("tracked", ()), ("index", ("--cached",))]:
+        diff = git(
+            root, "diff", "--no-ext-diff", "--no-textconv", "--binary", *flags, commit
+        )
+        aggregate.update(diff)
+        parts[key] = hashlib.sha256(diff).hexdigest()
+    untracked = hashlib.sha256()
     names = git(root, "ls-files", "--others", "--exclude-standard", "-z").split(b"\0")
     for raw in filter(None, names):
-        path = pathlib.Path(os.fsdecode(raw))
-        full = pathlib.Path(root) / path
-        h.update(raw + b"\0")
+        full = pathlib.Path(root) / os.fsdecode(raw)
         if full.is_symlink():
-            h.update(os.readlink(full).encode(errors="surrogateescape"))
+            value = os.fsencode(os.readlink(full))
         elif full.is_file():
-            h.update(full.read_bytes())
-    return root, h.hexdigest()
+            value = full.read_bytes()
+        else:
+            value = b""
+        for digest in (aggregate, untracked):
+            digest.update(raw + b"\0")
+            digest.update(value)
+    parts["untracked"] = untracked.hexdigest()
+    return root, {
+        "fingerprint": aggregate.hexdigest(),
+        "head_tree": tree,
+        "parts": parts,
+    }
+
+
+def fingerprint(root):
+    root, identity = snapshot(root)
+    return root, identity["fingerprint"]
+
+
+def explain_check(record, live, unavailable=None):
+    recorded = record.get("identity") or None
+    fp = record.get("fingerprint")
+    changed = None
+    if recorded and live:
+        changed = [
+            k
+            for k in ("head", "tracked", "index", "untracked")
+            if recorded["parts"][k] != live["parts"][k]
+        ]
+    if unavailable or not live:
+        reason = unavailable or "checkout_unavailable"
+    elif not record.get("ok") or not record.get("current"):
+        reason = record.get("outcome") or "not_run"
+        if reason == "passed":
+            reason = "not_current"
+    elif not fp:
+        reason = "missing_evidence"
+    elif fp != live["fingerprint"]:
+        reason = "fingerprint_changed"
+    else:
+        reason = "current"
+
+    def summary(identity):
+        return (
+            {key: identity[key] for key in ("fingerprint", "head_tree")}
+            if identity
+            else None
+        )
+
+    return {
+        "algorithm": "sha256",
+        "current": reason == "current",
+        "recorded": summary(recorded)
+        or ({"fingerprint": fp, "head_tree": None} if fp else None),
+        "live": summary(live),
+        "reason": reason,
+        "changed": changed,
+        "outcome": record.get("outcome"),
+        "checked_at": record.get("time"),
+    }
+
+
+def inspect_receipt(t):
+    try:
+        root, identity = snapshot(t["worktree"])
+        if root != t["worktree"]:
+            return None, "worktree_mismatch"
+        if "queue" in t and branch(root) != t["queue"]["branch"]:
+            return identity, "branch_mismatch"
+        return identity, None
+    except (OSError, subprocess.SubprocessError):
+        return None, "checkout_unavailable"
 
 
 def task(data, tid):
@@ -202,15 +277,8 @@ def recall(data, tid, cwd):
 
 
 def receipt_tree(t):
-    try:
-        root, fp = fingerprint(t["worktree"])
-        if root == t["worktree"] and (
-            "queue" not in t or branch(root) == t["queue"]["branch"]
-        ):
-            return fp
-    except (OSError, subprocess.SubprocessError):
-        pass
-    return None
+    identity, error = inspect_receipt(t)
+    return None if error else identity["fingerprint"]
 
 
 def morning(data):
@@ -315,6 +383,13 @@ def main():
     for name in ("resume", "status", "receipt", "checkpoint", "forget"):
         q = s.add_parser(name)
         q.add_argument("id")
+        if name == "receipt":
+            q.add_argument(
+                "--explain",
+                "--verbose",
+                action="store_true",
+                help="show per-check Git tree IDs, fingerprints and reasons",
+            )
     q = s.add_parser("phase")
     q.add_argument("id")
     q.add_argument("state", choices=STATES)
@@ -391,7 +466,8 @@ def main():
             save(data)
             return 0
         if x.cmd in ("status", "receipt"):
-            fp = receipt_tree(t)
+            identity, error = inspect_receipt(t)
+            fp = None if error else identity["fingerprint"]
             view = dict(t)
             view.pop("checkpoint", None)
             view["checks"] = {
@@ -411,16 +487,23 @@ def main():
                 valid = (
                     t["state"] == "DELIVERED" and bool(checks) and all(checks.values())
                 )
-                print(
-                    json.dumps(
-                        {
-                            "task": x.id,
-                            "state": t["state"],
-                            "checks": checks,
-                            "current": valid,
-                        }
+                result = {
+                    "task": x.id,
+                    "state": t["state"],
+                    "checks": checks,
+                    "current": valid,
+                }
+                if x.explain:
+                    result["reason"] = (
+                        "not_delivered"
+                        if t["state"] != "DELIVERED"
+                        else ("current" if valid else error or "check_not_current")
                     )
-                )
+                    result["evidence"] = {
+                        n: explain_check(c, identity, error)
+                        for n, c in t["checks"].items()
+                    }
+                print(json.dumps(result))
                 return 0 if valid else 1
             print(json.dumps(view, indent=2))
             return 0
@@ -509,12 +592,21 @@ def main():
                 if argv_digest(cmd) != rec.get("argv_digest"):
                     raise ValueError("check argv differs from declaration")
                 operation_lock = task_lock(x.id)
-                root, before = fingerprint(t["worktree"])
+                root, identity = snapshot(t["worktree"])
+                before = identity["fingerprint"]
                 if root != t["worktree"] or (
                     "queue" in t and branch(root) != t["queue"]["branch"]
                 ):
                     raise ValueError("worktree changed")
-                rec.update(current=False, ok=False)
+                previous_outcome = rec.get("outcome")
+                rec.update(
+                    current=False,
+                    ok=False,
+                    outcome="running",
+                    identity=identity,
+                    fingerprint=before,
+                    time=None,
+                )
                 if rec.get("tree") != before:
                     rec["attempts"] = 0
                     rec["tree"] = before
@@ -541,10 +633,7 @@ def main():
                 lock, data = locked_data()
                 t = task(data, x.id)
                 rec = t["checks"][x.name]
-                try:
-                    _, after = fingerprint(t["worktree"])
-                except (OSError, subprocess.SubprocessError):
-                    after = None
+                after = receipt_tree(t)
                 if rc == 0 and before != after:
                     outcome = "tree_changed"
                 passed = outcome == "passed"
@@ -553,7 +642,7 @@ def main():
                     [
                         now(),
                         outcome,
-                        bool(rec.get("attempts") and rec.get("outcome") != "passed"),
+                        bool(rec.get("attempts") and previous_outcome != "passed"),
                     ]
                 )
                 del history[:-32]

@@ -10,7 +10,7 @@ from pathlib import Path
 CLI = Path(__file__).resolve().parents[1] / "control/control.py"
 
 
-def demo(root):
+def demo(root, explain=False):
     env = {
         "HOME": str(root),
         "GOOSE_OWNER_STATE": str(root / "state"),
@@ -85,6 +85,18 @@ def demo(root):
             stale, code = task(repo, "receipt", key, expected=1, status=True)
             if json.loads(stale)["current"] is not False:
                 raise RuntimeError("Expected stale evidence")
+            if explain:
+                detail = json.loads(task(repo, "receipt", key, "--explain", expected=1))
+                evidence = detail["evidence"]["unit"]
+                if (
+                    evidence["changed"] != ["tracked"]
+                    or evidence["recorded"]["head_tree"]
+                    != evidence["live"]["head_tree"]
+                    or evidence["recorded"]["fingerprint"]
+                    == evidence["live"]["fingerprint"]
+                ):
+                    raise RuntimeError("Expected one tracked edit at the same commit")
+                return detail
             snapshots["stale"] = [
                 ("echo draft > status.txt", ""),
                 ("goose-owner-task receipt search-api", stale),
@@ -125,8 +137,8 @@ def demo(root):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
-        output = demo(Path(tmp).resolve())
-    if sys.argv[1:] == ["--json"]:
+        output = demo(Path(tmp).resolve(), sys.argv[1:] == ["--explain"])
+    if sys.argv[1:] in (["--json"], ["--explain"]):
         print(json.dumps(output))
     else:
         for pairs in output.values():

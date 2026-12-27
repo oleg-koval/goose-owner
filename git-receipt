@@ -1,0 +1,273 @@
+#!/usr/bin/env python3
+"""Run a command and keep a private, checkout-scoped Git worktree receipt."""
+
+import argparse
+import fcntl
+import hashlib
+import importlib.util
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import tempfile
+import time
+
+# Import only the sibling source file; never search cwd or write import caches.
+sys.dont_write_bytecode = True
+CONTROL_PATH = (
+    pathlib.Path(__file__).resolve().parent / "control" / "control.py"
+).resolve()
+spec = importlib.util.spec_from_file_location("git_receipt_control", str(CONTROL_PATH))
+if spec is None or spec.loader is None:
+    raise RuntimeError("could not load sibling control/control.py")
+control = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(control)
+
+STATE = pathlib.Path(
+    os.environ.get("GIT_RECEIPT_STATE", "~/.local/state/git-receipt")
+).expanduser()
+NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}\Z")
+TIMEOUT = 300
+
+
+def fail(message):
+    print("git-receipt: " + message, file=sys.stderr)
+    raise SystemExit(2)
+
+
+def safe_name(name):
+    if not NAME_RE.fullmatch(name) or name in (".", ".."):
+        fail("NAME must be 1-64 safe ASCII letters, digits, dot, underscore, or hyphen")
+    return name
+
+
+def locate_root():
+    if any(
+        key in os.environ
+        for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR")
+    ):
+        fail("unset Git checkout and index overrides before checking a receipt")
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "--show-toplevel"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=30,
+        )
+        return os.path.abspath(result.stdout.removesuffix("\n"))
+    except (OSError, subprocess.SubprocessError) as exc:
+        fail("not inside a usable Git worktree: " + str(exc))
+
+
+def paths(root, name):
+    # Hash the canonical absolute root so state is private and independent of checkout contents.
+    root_key = hashlib.sha256(os.fsencode(root)).hexdigest()
+    if (
+        not STATE.is_absolute()
+        or STATE.resolve() == pathlib.Path(root)
+        or pathlib.Path(root) in STATE.resolve().parents
+    ):
+        fail("use an absolute state directory outside this checkout")
+    directory = STATE / root_key
+    for folder in (STATE, directory):
+        folder.mkdir(parents=True, mode=0o700, exist_ok=True)
+        info = folder.lstat()
+        if folder.is_symlink() or info.st_uid != os.getuid() or info.st_mode & 0o077:
+            fail("state must be a private directory owned by you")
+    key = hashlib.sha256(name.encode("ascii")).hexdigest()
+    return directory / (key + ".json"), directory / (key + ".lock")
+
+
+def locked(lock_path):
+    fd = os.open(str(lock_path), os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    return fd
+
+
+def save(path, record):
+    fd, temp = tempfile.mkstemp(prefix=".receipt-", dir=str(path.parent))
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            json.dump(record, stream, sort_keys=True)
+            stream.write("\n")
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temp, path)
+        dirfd = os.open(str(path.parent), os.O_RDONLY)
+        try:
+            os.fsync(dirfd)
+        finally:
+            os.close(dirfd)
+    finally:
+        try:
+            os.unlink(temp)
+        except FileNotFoundError:
+            pass
+
+
+def snapshot(root):
+    try:
+        absolute, identity = control.snapshot(root)
+        if not isinstance(identity, dict) or not isinstance(
+            identity.get("fingerprint"), str
+        ):
+            return None, None, "checkout_unavailable"
+        return absolute, identity, None
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return None, None, "checkout_unavailable"
+
+
+def run(name, argv):
+    safe_name(name)
+    if not argv or any(not isinstance(arg, str) or "\0" in arg for arg in argv):
+        fail("run requires a non-empty command after --")
+    root = locate_root()
+    path, lock_path = paths(root, name)
+    lockfd = locked(lock_path)
+    try:
+        absolute, identity, reason = snapshot(root)
+        # Persist an invalid state before invoking anything, so interruption cannot retain a pass.
+        record = {
+            "identity": identity,
+            "argv_digest": control.argv_digest(argv),
+            "fingerprint": identity.get("fingerprint") if identity else None,
+            "ok": False,
+            "current": False,
+            "outcome": "running",
+            "time": int(time.time()),
+        }
+        save(path, record)
+        if reason:
+            record["outcome"] = "snapshot_failed_before_run"
+            save(path, record)
+            fail(reason)
+        try:
+            completed = subprocess.run(argv, cwd=root, check=False, timeout=TIMEOUT)
+            command_outcome = (
+                "passed" if completed.returncode == 0 else "command_failed"
+            )
+            exit_code = completed.returncode
+        except subprocess.TimeoutExpired:
+            command_outcome, exit_code = "timeout", None
+        except OSError as exc:
+            command_outcome, exit_code = "could_not_start", None
+            print("git-receipt: command could not start: " + str(exc), file=sys.stderr)
+
+        after_root, after_identity, after_reason = snapshot(root)
+        unchanged = (
+            not after_reason
+            and after_root == absolute
+            and after_identity.get("fingerprint") == identity["fingerprint"]
+        )
+        if after_reason:
+            outcome = "snapshot_failed_after_run"
+        elif not unchanged:
+            outcome = "worktree_changed"
+        else:
+            outcome = command_outcome
+        record.update(
+            {
+                "ok": outcome == "passed",
+                "current": outcome == "passed" and unchanged,
+                "outcome": outcome,
+                "time": int(time.time()),
+            }
+        )
+        save(path, record)
+        if outcome != "passed":
+            if after_reason:
+                print("git-receipt: " + after_reason, file=sys.stderr)
+            if outcome == "worktree_changed":
+                print(
+                    "git-receipt: worktree changed while command ran", file=sys.stderr
+                )
+            raise SystemExit(exit_code if exit_code not in (None, 0) else 1)
+        return 0
+    finally:
+        os.close(lockfd)
+
+
+def show(name, explain=False, verbose=False):
+    safe_name(name)
+    root = locate_root()
+    path, lock_path = paths(root, name)
+    lockfd = locked(lock_path)
+    try:
+        try:
+            with path.open("r", encoding="utf-8") as stream:
+                record = json.load(stream)
+        except FileNotFoundError:
+            print("No receipt for this checkout and name.")
+            return 1
+        except (OSError, ValueError) as exc:
+            fail("receipt is unreadable or corrupt: " + str(exc))
+        absolute, live_identity, unavailable = snapshot(root)
+        if not isinstance(record, dict) or record.get("outcome") not in {
+            "running",
+            "passed",
+            "command_failed",
+            "timeout",
+            "could_not_start",
+            "worktree_changed",
+            "snapshot_failed_before_run",
+            "snapshot_failed_after_run",
+        }:
+            fail("invalid receipt")
+        passed = record["outcome"] == "passed"
+        saved = record.get("identity")
+        if (
+            record.get("ok") is not passed
+            or record.get("current") is not passed
+            or (
+                saved is None
+                and record["outcome"] not in {"running", "snapshot_failed_before_run"}
+            )
+            or (saved is not None and saved["fingerprint"] != record["fingerprint"])
+        ):
+            fail("invalid receipt")
+        if absolute != root:
+            unavailable = "checkout_unavailable"
+        result = control.explain_check(record, live_identity, unavailable)
+        valid = result["current"]
+        if explain or verbose:
+            print(json.dumps(result, indent=2))
+        else:
+            print("PASS" if valid else "NOT PASS: " + result["reason"])
+        return 0 if valid else 1
+    finally:
+        os.close(lockfd)
+
+
+def main():
+    parser = argparse.ArgumentParser(prog="git-receipt")
+    sub = parser.add_subparsers(dest="action", required=True)
+    run_parser = sub.add_parser(
+        "run", help="run an exact argv and record its checkout receipt"
+    )
+    run_parser.add_argument("name")
+    run_parser.add_argument("command", nargs=argparse.REMAINDER)
+    show_parser = sub.add_parser(
+        "show", help="inspect a receipt without rerunning its command"
+    )
+    show_parser.add_argument("name")
+    options = show_parser.add_mutually_exclusive_group()
+    options.add_argument("--explain", action="store_true")
+    options.add_argument("--verbose", action="store_true")
+    args = parser.parse_args()
+    if args.action == "run":
+        command = args.command
+        if command and command[0] == "--":
+            command = command[1:]
+        return run(args.name, command)
+    return show(args.name, args.explain, args.verbose)
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except (OSError, KeyError, ValueError, TypeError) as error:
+        fail(str(error))

@@ -44,6 +44,14 @@ GOOSE_OWNER_STATE="$(mktemp -d)" python3 -m unittest -v
 
 `goose-owner-task start TASK_ID PROJECT --cwd /absolute/worktree` replaces the first two commands above. Choose nonsecret IDs and check names. Declare the planned checks in PLANNING before entering IMPLEMENTING. Inspect changes and test coverage yourself before VERIFYING. Check failures distinguish `timeout`, `launch_error`, `nonzero_exit` and `tree_changed`. Diagnose before retrying. After delivery, `goose-owner-task receipt TASK_ID` emits a compact JSON summary and returns nonzero for unfinished, stale or missing evidence. It does not re-run commands or verify external deployments.
 
+### Reading a receipt
+
+`goose-owner-task receipt TASK_ID --explain` (or `--verbose`) adds a reason and per-check evidence to the compact JSON. Exit 0 requires a delivered task with at least one check and all checks current. A check can pass before the task is delivered. A queue task on the wrong branch reports `branch_mismatch`, even at the same commit.
+
+Compare `recorded` at check start with `live` at inspection. `head_tree` is Git’s `HEAD^{tree}` object ID. It covers committed files only. The SHA-256 `fingerprint` also accounts for local edits. `changed` lists the inputs that differ: `head` (commit), `tracked` (working files compared with HEAD), `index` (staged diff against HEAD), and `untracked` (nonignored names and file contents or symlink targets). Staging an edit can affect both `tracked` and `index`. The explanation omits paths, command arguments and output. Older receipts can still match by fingerprint. Missing historical tree IDs and component comparisons are `null`.
+
+A receipt compares local snapshots, not every byte a command could read. Ignored files, external dependencies and changes made and reverted between snapshots can escape detection. Git settings can affect diffs. Avoid concurrent edits. Receipts are local records, not signed attestations.
+
 `goose-owner-insights --week` also summarizes seven days of local user-session usage and retained hook failure categories. No session contents, prompts or raw tool calls are read from the database. Usage totals are cumulative, not quota or cost; cache reads are separate. Hook events are not a failure rate.
 
 ## Cross-session handoff

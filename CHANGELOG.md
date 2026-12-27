@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.2.0 · 2026-12-27
+
+- Added `git-receipt run NAME -- COMMAND` and `git-receipt show NAME --explain` for Git checkouts without Goose. Keep the executable and its sibling `control` directory together.
+- Added `goose-owner-task receipt TASK_ID --explain` to compare recorded and live fingerprints, committed Git tree IDs and changed inputs. Compact receipts still work.
+- Added a [walkthrough](https://oleg-koval.github.io/goose-owner/#snapshots) and `/usr/bin/python3 tools/demo.py --explain` to show why one edit makes a pass stale without changing the commit.
+- Added Homebrew setup, a three-minute tutorial and an opt-in [upgrade and rollback guide](https://github.com/oleg-koval/goose-owner/blob/v0.2.0/UPGRADE.md) for existing public profiles.
+
 ## 0.1.0 · 2026-12-23
 
 First public release of Goose Owner, an independent macOS profile for the Goose CLI.

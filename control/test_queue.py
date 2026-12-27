@@ -205,7 +205,9 @@ exit 2
             env=self.env,
             check=True,
         )
-        self.cli("receipt", "one", ok=False)
+        receipt = json.loads(self.cli("receipt", "one", "--explain", ok=False))
+        self.assertEqual(receipt["reason"], "branch_mismatch")
+        self.assertEqual(receipt["evidence"]["unit"]["reason"], "branch_mismatch")
         self.assertFalse(self.report()["complete"])
 
     def test_abrupt_exit_stops_worker(self):

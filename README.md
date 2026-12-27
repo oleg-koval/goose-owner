@@ -8,7 +8,7 @@
   <a href="https://github.com/oleg-koval/goose-owner/releases/latest"><img src="https://img.shields.io/github/v/release/oleg-koval/goose-owner" alt="Latest release" /></a>
 </p>
 
-Goose Owner is a separate engineering profile for the Goose CLI. It records the Git tree behind a passing check and flags stale evidence when the tree changes.
+Goose Owner is a separate engineering profile for the Goose CLI. It records the checkout behind a passing check and flags later edits, even when the commit stays the same. You can also [use the receipt CLI without Goose](#receipts-without-goose).
 
 [Three-minute demo](#three-minute-demo) · [Homebrew](#homebrew-on-macos) · [Discussions](https://github.com/oleg-koval/goose-owner/discussions) · [Download](https://github.com/oleg-koval/goose-owner/releases/latest) · [Try the demo](#try-the-demo) · [Install](#install-in-a-new-profile) · [Commands](#a-normal-day) · [Safety](SECURITY.md) · [Controller guide](control/README.md)
 
@@ -22,9 +22,22 @@ Goose Owner is a separate engineering profile for the Goose CLI. It records the 
 2. **Run one command.** Run `goose-owner-demo` with Homebrew, or `/usr/bin/python3 tools/demo.py` in the extracted ZIP. Neither installs a profile.
 3. **Compare the two `search-api` receipts.** Look for `unit: PASS`, then `current: true`. Changing `ready` to `draft` leaves the task delivered but flips `current` to `false` (receipt exit 1). The demo itself should exit successfully. In the morning report, find the stale check and the separate blocked release.
 
+## Receipts without Goose
+
+From the [verified ZIP](#verify-the-download), keep `git-receipt` beside the `control` directory. Add the extracted folder to your PATH, then switch to a trusted Git repository with at least one commit. For example, in a Python project with unittest tests:
+
+```bash
+git-receipt run unit -- python3 -B -m unittest discover
+git-receipt show unit --explain
+```
+
+Edit a tracked file and run just the second line again. Compare `recorded` with `live`: `head_tree` still identifies the same committed files, but the checkout fingerprints differ. `show` exits 1 without running the tests. Restore the original checkout and the pass counts again.
+
+`run` starts the command at the repository root without a shell. It replaces the previous result for that name before starting. Use a distinct name for each command. A pass requires exit 0 within 300 seconds and matching before/after fingerprints. Output goes to your terminal. Private receipts live under `~/.local/state/git-receipt` or an absolute `GIT_RECEIPT_STATE` outside the checkout. No Goose profile or account required.
+
 ## Homebrew on macOS
 
-This third-party tap lives in this repository. [Review the formula](Formula/goose-owner.rb) first. It installs the **v0.1.0** demo and setup helper, not Goose, a provider, a schedule or an Owner profile.
+This third-party tap lives in this repository. [Review the formula](Formula/goose-owner.rb) first. It installs the pinned demo and setup helper, not Goose, a provider, a schedule or an Owner profile.
 
 ```bash
 brew tap oleg-koval/goose-owner https://github.com/oleg-koval/goose-owner.git
@@ -36,13 +49,13 @@ For an optional fresh installation, install stock Goose CLI first. Review `$(bre
 
 ## Verify the download
 
-Download **both** `goose-owner-0.1.0.zip` and `goose-owner-0.1.0.zip.sha256` from [v0.1.0](https://github.com/oleg-koval/goose-owner/releases/tag/v0.1.0), not GitHub’s automatic source archives. In the folder containing both files, run:
+Download **both** `goose-owner-0.2.0.zip` and `goose-owner-0.2.0.zip.sha256` from [v0.2.0](https://github.com/oleg-koval/goose-owner/releases/tag/v0.2.0), not GitHub’s automatic source archives. In the folder containing both files, run:
 
 ```bash
-shasum -a 256 -c goose-owner-0.1.0.zip.sha256 && unzip goose-owner-0.1.0.zip
+shasum -a 256 -c goose-owner-0.2.0.zip.sha256 && unzip goose-owner-0.2.0.zip
 ```
 
-Expect `goose-owner-0.1.0.zip: OK`. Stop on any mismatch. This checks file integrity, not the identity of the publisher. Open the extracted `goose-owner-0.1.0` folder for the demo.
+Expect `goose-owner-0.2.0.zip: OK`. Stop on any mismatch. This checks file integrity, not the identity of the publisher. Open the extracted `goose-owner-0.2.0` folder for the demo.
 
 ## Try the demo
 
@@ -59,6 +72,8 @@ No installation, API key or model call. The demo creates temporary Git repositor
 | [![Receipt for search-api: current true](docs/assets/current.png)](docs/assets/current.png) | [![Same task after a file changes: current false, exit 1](docs/assets/stale.png)](docs/assets/stale.png) |
 
 `DELIVERED` records what happened. **`current` tells you whether the evidence still matches.** After the edit, `receipt` exits 1. That means the previous pass is stale, not that a new test failed. The receipt command never reruns checks.
+
+Run `/usr/bin/python3 tools/demo.py --explain` to inspect the edit in isolation. For an installed profile, use `goose-owner-task receipt TASK_ID --explain`. See [what the fingerprint covers](control/README.md#reading-a-receipt).
 
 ## Pick up where you left off
 

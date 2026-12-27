@@ -14,8 +14,8 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/lint"
           "$RUNNER_TEMP/lint/bin/pip" install --disable-pip-version-check ruff==0.17.6
-          "$RUNNER_TEMP/lint/bin/ruff" check --isolated --target-version py39 .
-          "$RUNNER_TEMP/lint/bin/ruff" format --isolated --check --target-version py39 .
+          "$RUNNER_TEMP/lint/bin/ruff" check --isolated --target-version py39 . git-receipt
+          "$RUNNER_TEMP/lint/bin/ruff" format --isolated --check --target-version py39 . git-receipt
       - name: Check layout and shell syntax
         run: |
           /usr/bin/python3 install.py --check

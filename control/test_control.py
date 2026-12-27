@@ -41,6 +41,57 @@ class ControlTest(unittest.TestCase):
             input=stdin,
         )
 
+    def test_receipt_identity_and_explanation(self):
+        self.verifying()
+        self.assertEqual(self.cli("check", "t", "unit", "--", "true").returncode, 0)
+        self.cli("phase", "t", "DELIVERED")
+        db = self.state / "tasks.json"
+        original = db.read_bytes()
+        compact = json.loads(self.cli("receipt", "t").stdout)
+        self.assertEqual(set(compact), {"task", "state", "checks", "current"})
+        result = self.cli("receipt", "t", "--verbose")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        evidence = json.loads(result.stdout)["evidence"]["unit"]
+        tree = subprocess.check_output(
+            ["git", "-C", str(self.repo), "rev-parse", "HEAD^{tree}"], text=True
+        ).strip()
+        self.assertEqual(evidence["recorded"]["head_tree"], tree)
+        self.assertEqual(evidence["recorded"], evidence["live"])
+        (self.repo / "tracked").write_text("private-change")
+        result = self.cli("receipt", "t", "--explain")
+        self.assertEqual(result.returncode, 1)
+        self.assertNotIn("private-change", result.stdout)
+        self.assertNotIn(str(self.repo), result.stdout)
+        e = json.loads(result.stdout)["evidence"]["unit"]
+        self.assertEqual(e["changed"], ["tracked"])
+        self.assertEqual(e["recorded"]["head_tree"], e["live"]["head_tree"])
+        self.assertNotEqual(e["recorded"]["fingerprint"], e["live"]["fingerprint"])
+        self.run_git("add", "tracked")
+        (self.repo / "new").write_text("another change")
+        e = json.loads(self.cli("receipt", "t", "--explain").stdout)["evidence"]["unit"]
+        self.assertEqual(e["changed"], ["tracked", "index", "untracked"])
+        self.assertEqual(original, db.read_bytes())
+        self.repo.rename(self.root / "gone")
+        e = json.loads(self.cli("receipt", "t", "--explain").stdout)["evidence"]["unit"]
+        self.assertEqual(e["reason"], "checkout_unavailable")
+        self.assertIsNone(e["live"])
+
+    def test_legacy_and_not_run(self):
+        self.verifying()
+        e = json.loads(self.cli("receipt", "t", "--explain").stdout)["evidence"]["unit"]
+        self.assertEqual(e["reason"], "not_run")
+        self.cli("check", "t", "unit", "--", "true")
+        self.cli("phase", "t", "DELIVERED")
+        db = self.state / "tasks.json"
+        data = json.loads(db.read_text())
+        data["tasks"]["t"]["checks"]["unit"].pop("identity")
+        db.write_text(json.dumps(data))
+        self.assertEqual(self.cli("receipt", "t", "--verbose").returncode, 0)
+        (self.repo / "extra").write_text("x")
+        e = json.loads(self.cli("receipt", "t", "--explain").stdout)["evidence"]["unit"]
+        self.assertIsNone(e["changed"])
+        self.assertEqual(e["reason"], "fingerprint_changed")
+
     def test_checkpoint_recall_and_drift(self):
         self.verifying()
         self.cli("check", "t", "unit", "--", "true")

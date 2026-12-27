@@ -14,5 +14,7 @@ shasum -a 256 -c "$name.zip.sha256"
 unzip -q "$name.zip"
 cd "$name"
 /usr/bin/python3 tools/demo.py
+/usr/bin/python3 -B tools/demo.py --explain
+test -x git-receipt
 ./verify
 printf 'Verified %s from %s in %s\n' "$name.zip" "$revision" "$out"
