@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 · 2026-12-29
 
 - Added `--files` to standalone `show` and Owner `receipt`. See up to ten changed paths per check, or set `--limit`. Scoped checks list in-scope paths first. Default output and verification rules are unchanged.
 

@@ -37,9 +37,9 @@ Edit a tracked file and run just the second line again. Compare `recorded` with 
 
 `run` starts the command at the repository root without a shell. It replaces the previous result for that name before starting. Use a distinct name for each command. A pass requires exit 0 within 300 seconds and matching before/after fingerprints. Output goes to your terminal. Private receipts live under `~/.local/state/git-receipt` or an absolute `GIT_RECEIPT_STATE` outside the checkout. No Goose profile or account required.
 
-### Which files changed? (Unreleased)
+### Which files changed?
 
-A stale checkout test after a README edit calls for a different investigation than a change to `checkout.py`. Run `git receipt show unit --files` to see which paths changed since the check started. This comparison includes uncommitted changes that were already present when you ran the check. It never reruns the command.
+A stale checkout test after a README edit calls for a different investigation than a change to `checkout.py`. Run `git receipt show unit --files` to see which paths changed since the check started. An edit that was already present when the check started only appears if its state changed again. It never reruns the command.
 
 The JSON field `files.total` counts changed paths. `files.items` shows the first ten by default. Use `--files --limit 25` for a longer list. `A` means added, `M` modified (including staging or commit changes), and `D` deleted. A rename appears as a deletion and an addition. With `--scope`, paths `inside` the declared scope come first, followed by `outside` paths. Otherwise each entry says `all`. Scope describes what you declared, not what the test actually exercised.
 
@@ -102,13 +102,13 @@ For an optional fresh installation, install stock Goose CLI first. Review `$(bre
 
 ## Verify the download
 
-Download **both** `goose-owner-0.3.0.zip` and `goose-owner-0.3.0.zip.sha256` from [v0.3.0](https://github.com/oleg-koval/goose-owner/releases/tag/v0.3.0), not GitHub’s automatic source archives. In the folder containing both files, run:
+Download **both** `goose-owner-0.4.0.zip` and `goose-owner-0.4.0.zip.sha256` from [v0.4.0](https://github.com/oleg-koval/goose-owner/releases/tag/v0.4.0), not GitHub’s automatic source archives. In the folder containing both files, run:
 
 ```bash
-shasum -a 256 -c goose-owner-0.3.0.zip.sha256 && unzip goose-owner-0.3.0.zip
+shasum -a 256 -c goose-owner-0.4.0.zip.sha256 && unzip goose-owner-0.4.0.zip
 ```
 
-On Linux, use `sha256sum -c goose-owner-0.3.0.zip.sha256` before extracting. Expect `goose-owner-0.3.0.zip: OK`. Stop on any mismatch. This checks file integrity, not the identity of the publisher. Open the extracted `goose-owner-0.3.0` folder for the demo.
+On Linux, use `sha256sum -c goose-owner-0.4.0.zip.sha256` before extracting. Expect `goose-owner-0.4.0.zip: OK`. Stop on any mismatch. This checks file integrity, not the identity of the publisher. Open the extracted `goose-owner-0.4.0` folder for the demo.
 
 ## Try the demo
 
