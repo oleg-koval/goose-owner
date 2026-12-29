@@ -37,6 +37,16 @@ Edit a tracked file and run just the second line again. Compare `recorded` with 
 
 `run` starts the command at the repository root without a shell. It replaces the previous result for that name before starting. Use a distinct name for each command. A pass requires exit 0 within 300 seconds and matching before/after fingerprints. Output goes to your terminal. Private receipts live under `~/.local/state/git-receipt` or an absolute `GIT_RECEIPT_STATE` outside the checkout. No Goose profile or account required.
 
+### Which files changed? (Unreleased)
+
+A stale checkout test after a README edit calls for a different investigation than a change to `checkout.py`. Run `git receipt show unit --files` to see which paths changed since the check started. This comparison includes uncommitted changes that were already present when you ran the check. It never reruns the command.
+
+The JSON field `files.total` counts changed paths. `files.items` shows the first ten by default. Use `--files --limit 25` for a longer list. `A` means added, `M` modified (including staging or commit changes), and `D` deleted. A rename appears as a deletion and an addition. With `--scope`, paths `inside` the declared scope come first, followed by `outside` paths. Otherwise each entry says `all`. Scope describes what you declared, not what the test actually exercised.
+
+The list never changes the verdict. For example, an empty commit can invalidate a strict receipt with zero changed files. `files: null` means the comparison is unavailable, for example on receipts from older versions or when Git no longer has the original tree.
+
+**Privacy:** New checks record dirty paths and hashes in private local state, including outside a declared scope. Ignored untracked files are excluded. Only `--files` prints these paths. Use plain `--explain` if you plan to share the result.
+
 ### Rerun a check or limit what it covers
 
 `show` never runs a command. To run the check again after an edit, repeat the original arguments after `--`:

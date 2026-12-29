@@ -128,6 +128,155 @@ def fingerprint(root):
     return root, identity["fingerprint"]
 
 
+def file_options(parser):
+    parser.add_argument(
+        "--files",
+        action="store_true",
+        help="include private changed paths in JSON (default: ten per check)",
+    )
+    parser.add_argument("--limit", type=int, help="positive path limit for --files")
+
+
+def file_limit(parser, args):
+    if args.limit is not None and (not args.files or args.limit < 1):
+        parser.error("--limit requires --files and a positive number")
+    return (args.limit or 10) if args.files else None
+
+
+def file_state(root, identity):
+    # Git retains clean files in the tree. Store only dirty paths and metadata,
+    # never their contents. Porcelain v2 includes staged object IDs and modes.
+    if not identity:
+        return None
+    try:
+        raw = git(
+            root,
+            "--no-optional-locks",
+            "status",
+            "--porcelain=v2",
+            "-z",
+            "--no-renames",
+            "--untracked-files=all",
+        )
+        dirty = {}
+        for entry in filter(None, raw.split(b"\0")):
+            if entry.startswith(b"? "):
+                meta, name = b"?", entry[2:]
+                in_head, present, submodule = False, True, False
+            elif entry.startswith(b"1 "):
+                *fields, name = entry.split(b" ", 8)
+                meta = b" ".join(fields)
+                in_head = fields[3] != b"000000"
+                present = fields[5] != b"000000"
+                submodule = fields[2].startswith(b"S")
+            else:
+                return None  # unresolved merge or unsupported status
+            path = os.fsdecode(name)
+            if path in dirty:
+                # A staged deletion may also be present as an untracked file.
+                in_head = dirty[path][1]
+                meta += dirty[path][2].encode()
+            digest = hashlib.sha256(meta + b"\0")
+            full = pathlib.Path(root) / path
+            if present:
+                if full.is_symlink():
+                    digest.update(b"L" + os.fsencode(os.readlink(full)))
+                elif full.is_file():
+                    digest.update(b"F")
+                    with full.open("rb") as stream:
+                        for chunk in iter(lambda: stream.read(131072), b""):
+                            digest.update(chunk)
+                elif submodule:
+                    digest.update(b"S" + git(full, "rev-parse", "HEAD"))
+                else:
+                    return None
+            dirty[path] = [present, in_head, digest.hexdigest()]
+        if (
+            git(root, "rev-parse", "HEAD^{tree}").decode().strip()
+            != identity["head_tree"]
+        ):
+            return None
+        return dirty
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+def changed_files(root, record, live, current, limit):
+    old = record.get("file_state")
+    if not isinstance(old, dict) or current is None or not record.get("identity"):
+        return None
+    if any(
+        not isinstance(v, list)
+        or len(v) != 3
+        or type(v[0]) is not bool
+        or type(v[1]) is not bool
+        or not isinstance(v[2], str)
+        for v in old.values()
+    ):
+        return None
+    before = record["identity"].get("head_tree")
+    after = live["head_tree"]
+    committed = {}
+    if before != after:
+        if (
+            not isinstance(before, str)
+            or len(before) not in (40, 64)
+            or any(c not in "0123456789abcdef" for c in before)
+        ):
+            return None
+        try:
+            delta = git(
+                root,
+                "diff-tree",
+                "--no-commit-id",
+                "--name-status",
+                "-r",
+                "-z",
+                "--no-renames",
+                "--no-ext-diff",
+                before,
+                after,
+                "--",
+            ).split(b"\0")
+        except (OSError, subprocess.SubprocessError):
+            return None
+        committed = {os.fsdecode(p): s for s, p in zip(delta[::2], delta[1::2])}
+    scopes = record.get("scopes", [])
+    rows = []
+    for path in old.keys() | current.keys() | committed.keys():
+        if path not in committed and old.get(path) == current.get(path):
+            continue
+        change = committed.get(path)
+        # For a clean side, infer presence from the tree delta or the other
+        # side's HEAD mode when both commits have the same entry.
+        if change:
+            was, now = change != b"A", change != b"D"
+        else:
+            was = now = (old.get(path) or current[path])[1]
+        if path in old:
+            was = old[path][0]
+        if path in current:
+            now = current[path][0]
+        status = "A" if now and not was else "D" if was and not now else "M"
+        scope = "all"
+        if scopes:
+            scope = (
+                "inside"
+                if any(path == s or path.startswith(s + "/") for s in scopes)
+                else "outside"
+            )
+        rows.append({"path": path, "status": status, "scope": scope})
+    rows.sort(key=lambda r: (r["scope"] == "outside", r["path"]))
+    return {"total": len(rows), "items": rows[:limit]}
+
+
+def public_checks(t):
+    return {
+        n: {k: v for k, v in c.items() if k != "file_state"}
+        for n, c in t["checks"].items()
+    }
+
+
 def explain_check(record, live, unavailable=None):
     recorded = record.get("identity") or None
     fp = record.get("fingerprint")
@@ -412,6 +561,7 @@ def main():
         q = s.add_parser(name)
         q.add_argument("id")
         if name == "receipt":
+            file_options(q)
             q.add_argument(
                 "--explain",
                 "--verbose",
@@ -437,6 +587,7 @@ def main():
     q = s.add_parser("lessons")
     q.add_argument("project")
     x = p.parse_args()
+    limit = file_limit(p, x) if x.cmd == "receipt" else None
     STATE.mkdir(parents=True, mode=0o700, exist_ok=True)
     try:
         if x.cmd == "night":
@@ -508,7 +659,7 @@ def main():
                         and c.get("current")
                     ),
                 }
-                for n, c in t["checks"].items()
+                for n, c in public_checks(t).items()
             }
             if x.cmd == "receipt":
                 checks = {name: c["current"] for name, c in view["checks"].items()}
@@ -521,7 +672,7 @@ def main():
                     "checks": checks,
                     "current": valid,
                 }
-                if x.explain:
+                if x.explain or limit:
                     result["reason"] = (
                         "not_delivered"
                         if t["state"] != "DELIVERED"
@@ -531,6 +682,12 @@ def main():
                         n: explain_check(c, identity, error)
                         for n, c in t["checks"].items()
                     }
+                if limit:
+                    current = file_state(t["worktree"], identity) if not error else None
+                    for n, c in t["checks"].items():
+                        result["evidence"][n]["files"] = changed_files(
+                            t["worktree"], c, identity, current, limit
+                        )
                 print(json.dumps(result))
                 return 0 if valid else 1
             print(json.dumps(view, indent=2))
@@ -546,7 +703,13 @@ def main():
             t.pop("blocker", None)
             save(data)
             print(
-                json.dumps({k: v for k, v in t.items() if k != "checkpoint"}, indent=2)
+                json.dumps(
+                    {
+                        **{k: v for k, v in t.items() if k != "checkpoint"},
+                        "checks": public_checks(t),
+                    },
+                    indent=2,
+                )
             )
             return 0
         if x.cmd == "phase":
@@ -632,6 +795,7 @@ def main():
                     ok=False,
                     outcome="running",
                     identity=identity,
+                    file_state=file_state(root, identity),
                     fingerprint=before,
                     time=None,
                 )

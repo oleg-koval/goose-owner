@@ -41,6 +41,18 @@ class ControlTest(unittest.TestCase):
             input=stdin,
         )
 
+    def test_private_files(self):
+        self.verifying()
+        (self.repo / "secret.txt").write_text("a")
+        self.assertEqual(self.cli("check", "t", "unit", "--", "true").returncode, 0)
+        (self.repo / "secret.txt").write_text("b")
+        for args in [("status", "t"), ("receipt", "t", "--explain")]:
+            self.assertNotIn("secret.txt", self.cli(*args).stdout)
+        output = self.cli("receipt", "t", "--files")
+        self.assertEqual(output.returncode, 1)
+        item = json.loads(output.stdout)["evidence"]["unit"]["files"]["items"][0]
+        self.assertEqual(item, {"path": "secret.txt", "status": "M", "scope": "all"})
+
     def test_receipt_identity_and_explanation(self):
         self.verifying()
         self.assertEqual(self.cli("check", "t", "unit", "--", "true").returncode, 0)

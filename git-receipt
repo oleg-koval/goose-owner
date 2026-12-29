@@ -175,6 +175,7 @@ def run(name, argv, scopes, recheck):
         # Persist an invalid state before invoking anything, so interruption cannot retain a pass.
         record = {
             "identity": identity,
+            "file_state": control.file_state(root, identity),
             "argv_digest": digest,
             "scopes": scopes,
             "fingerprint": identity.get("fingerprint") if identity else None,
@@ -234,7 +235,7 @@ def run(name, argv, scopes, recheck):
         os.close(lockfd)
 
 
-def show(name, explain=False, verbose=False):
+def show(name, explain=False, verbose=False, limit=None):
     safe_name(name)
     root = locate_root()
     path, lock_path = paths(root, name)
@@ -278,7 +279,14 @@ def show(name, explain=False, verbose=False):
         result = control.explain_check(record, live_identity, unavailable)
         result["scope_count"] = len(scopes)
         valid = result["current"]
-        if explain or verbose:
+        if limit:
+            current = (
+                control.file_state(root, live_identity) if not unavailable else None
+            )
+            result["files"] = control.changed_files(
+                root, record, live_identity, current, limit
+            )
+        if explain or verbose or limit:
             print(json.dumps(result, indent=2))
         else:
             message = "PASS" if valid else "NOT PASS: " + result["reason"]
@@ -412,6 +420,7 @@ def main():
         "show", help="inspect a receipt without rerunning its command"
     )
     show_parser.add_argument("name")
+    control.file_options(show_parser)
     options = show_parser.add_mutually_exclusive_group()
     options.add_argument("--explain", action="store_true")
     options.add_argument("--verbose", action="store_true")
@@ -437,7 +446,7 @@ def main():
         return run(
             args.name, command, normalize_scopes(args.scope), args.action == "recheck"
         )
-    return show(args.name, args.explain, args.verbose)
+    return show(args.name, args.explain, args.verbose, control.file_limit(parser, args))
 
 
 if __name__ == "__main__":

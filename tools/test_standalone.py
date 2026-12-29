@@ -60,6 +60,83 @@ class StandaloneReceiptTests(unittest.TestCase):
             text=True,
         )
 
+    def test_files_scope_privacy_limit_and_baseline(self):
+        odd = "hidden\nname"
+        (self.repo / odd).write_text("before")
+        self.assertEqual(
+            self.cli("run", "unit", "--scope", "tracked.txt", "--", "true").returncode,
+            0,
+        )
+        (self.repo / odd).write_text("after")
+        for n in range(11):
+            (self.repo / f"added{n}").write_text("x")
+        out = self.cli("show", "unit", "--files")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        files = json.loads(out.stdout)["files"]
+        self.assertEqual((files["total"], len(files["items"])), (12, 10))
+        self.assertNotIn("added0", self.cli("show", "unit", "--explain").stdout)
+        (self.repo / "tracked.txt").unlink()
+        out = self.cli("show", "unit", "--files", "--limit", "20")
+        self.assertEqual(out.returncode, 1)
+        rows = json.loads(out.stdout)["files"]["items"]
+        self.assertEqual(
+            rows[0], {"path": "tracked.txt", "status": "D", "scope": "inside"}
+        )
+        self.assertIn({"path": odd, "status": "M", "scope": "outside"}, rows)
+        self.assertEqual(sum(r["status"] == "A" for r in rows), 11)
+        self.assertEqual(
+            self.cli("show", "unit", "--files", "--limit", "0").returncode, 2
+        )
+
+    def test_files_committed_rename_and_reversal(self):
+        def git(*args):
+            subprocess.run(["git", "-C", str(self.repo), *args], check=True)
+
+        self.assertEqual(self.cli("run", "unit", "--", "true").returncode, 0)
+        git("mv", "tracked.txt", "moved.txt")
+        git("commit", "-qm", "move")
+        out = self.cli("show", "unit", "--files")
+        self.assertEqual(out.returncode, 1)
+        rows = json.loads(out.stdout)["files"]["items"]
+        self.assertEqual(
+            [(r["path"], r["status"]) for r in rows],
+            [("moved.txt", "A"), ("tracked.txt", "D")],
+        )
+        git("revert", "--no-edit", "HEAD")
+        out = self.cli("show", "unit", "--files")
+        self.assertEqual(
+            out.returncode, 1
+        )  # different HEAD, even with no net file changes
+        self.assertEqual(json.loads(out.stdout)["files"]["total"], 0)
+
+    def test_files_dirty_index_commit_and_legacy(self):
+        path = self.repo / "tracked.txt"
+        path.write_text("dirty")
+        self.assertEqual(self.cli("run", "unit", "--", "true").returncode, 0)
+
+        def rows():
+            return json.loads(self.cli("show", "unit", "--files").stdout)["files"]
+
+        self.assertEqual(rows()["total"], 0)
+        path.write_text("new")
+        self.assertEqual(rows()["items"][0]["status"], "M")
+
+        def git(*args):
+            subprocess.run(["git", "-C", str(self.repo), *args], check=True)
+
+        git("add", ".")
+        path.write_text("dirty")
+        self.assertEqual(rows()["total"], 1)
+        git("commit", "-qm", "update")
+        self.assertEqual(rows()["total"], 1)
+        self.assertEqual(self.cli("recheck", "unit", "--", "true").returncode, 0)
+        self.assertEqual(rows()["total"], 0)
+        record = next(self.state.rglob("*.json"))
+        data = json.loads(record.read_text())
+        data.pop("file_state")
+        record.write_text(json.dumps(data))
+        self.assertIsNone(rows())
+
     def test_recheck_requires_matching_argv_and_invalidates_pass(self):
         marker = self.base / "counter"
         cmd = [

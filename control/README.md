@@ -50,6 +50,8 @@ GOOSE_OWNER_STATE="$(mktemp -d)" python3 -m unittest -v
 
 Compare `recorded` at check start with `live` at inspection. `head_tree` is Git’s `HEAD^{tree}` object ID. It covers committed files only. The SHA-256 `fingerprint` also accounts for local edits. `changed` lists the inputs that differ: `head` (commit), `tracked` (working files compared with HEAD), `index` (staged diff against HEAD), and `untracked` (nonignored names and file contents or symlink targets). Staging an edit can affect both `tracked` and `index`. The explanation omits paths, command arguments and output. Older receipts can still match by fingerprint. Missing historical tree IDs and component comparisons are `null`.
 
+Use `goose-owner-task receipt TASK_ID --files` privately to add `files.total` and up to ten changed paths per check. Set `--limit 25` to see more. Each entry has a `path`, a `status` (`A`, `M`, or `D`) and `scope: all`. New checks save dirty paths and hashes locally. Older checks or missing Git history can return `files: null`. The list does not affect the verdict. Omit `--files` before sharing a receipt.
+
 A receipt compares local snapshots, not every byte a command could read. Ignored files, external dependencies and changes made and reverted between snapshots can escape detection. Git settings can affect diffs. Avoid concurrent edits. Receipts are local records, not signed attestations.
 
 `goose-owner-insights --week` also summarizes seven days of local user-session usage and retained hook failure categories. No session contents, prompts or raw tool calls are read from the database. Usage totals are cumulative, not quota or cost; cache reads are separate. Hook events are not a failure rate.

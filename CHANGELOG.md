@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added `--files` to standalone `show` and Owner `receipt`. See up to ten changed paths per check, or set `--limit`. Scoped checks list in-scope paths first. Default output and verification rules are unchanged.
+
 ## 0.3.0 · 2026-12-28
 
 - Added `git receipt compare --base main` to check whether the paths your branch changed already match the base. This does not establish merge or deployment history.
