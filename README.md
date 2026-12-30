@@ -69,7 +69,7 @@ Each `--scope` must name a literal path relative to the repository root with at 
 
 Scope limits the comparison, **not** what the command can read or write. Include relevant configuration and dependencies or keep the default. Neither mode checks the runtime environment or ignored files. [Tell us what happened in your repo](https://github.com/oleg-koval/goose-owner/discussions/1).
 
-### Warn locally, check the merge candidate in CI (unreleased)
+### Warn locally, check the merge candidate in CI
 
 While editing, run `git receipt warn unit` from a terminal or editor task. A missing, failed or stale check prints a warning and returns 0. Invalid input or a corrupt receipt can still return 2. Use `show` for the usual nonzero status. Neither command reruns a test.
 
@@ -124,13 +124,13 @@ For an optional fresh installation, install stock Goose CLI first. Review `$(bre
 
 ## Verify the download
 
-Download **both** `goose-owner-0.4.0.zip` and `goose-owner-0.4.0.zip.sha256` from [v0.4.0](https://github.com/oleg-koval/goose-owner/releases/tag/v0.4.0), not GitHub’s automatic source archives. In the folder containing both files, run:
+Download **both** `goose-owner-0.5.0.zip` and `goose-owner-0.5.0.zip.sha256` from [v0.5.0](https://github.com/oleg-koval/goose-owner/releases/tag/v0.5.0), not GitHub’s automatic source archives. In the folder containing both files, run:
 
 ```bash
-shasum -a 256 -c goose-owner-0.4.0.zip.sha256 && unzip goose-owner-0.4.0.zip
+shasum -a 256 -c goose-owner-0.5.0.zip.sha256 && unzip goose-owner-0.5.0.zip
 ```
 
-On Linux, use `sha256sum -c goose-owner-0.4.0.zip.sha256` before extracting. Expect `goose-owner-0.4.0.zip: OK`. Stop on any mismatch. This checks file integrity, not the identity of the publisher. Open the extracted `goose-owner-0.4.0` folder for the demo.
+On Linux, use `sha256sum -c goose-owner-0.5.0.zip.sha256` before extracting. Expect `goose-owner-0.5.0.zip: OK`. Stop on any mismatch. This checks file integrity, not the identity of the publisher. Open the extracted `goose-owner-0.5.0` folder for the demo.
 
 ## Try the demo
 

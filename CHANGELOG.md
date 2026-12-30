@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 · 2026-12-30
 
 - Added `git receipt warn` for local work and `git receipt gate` for CI. The Linux job now checks that the standalone test pass still applies to the candidate commit after the demo.
 
