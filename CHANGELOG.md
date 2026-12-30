@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Added `git receipt warn` for local work and `git receipt gate` for CI. The Linux job now checks that the standalone test pass still applies to the candidate commit after the demo.
+
 ## 0.4.0 · 2026-12-29
 
 - Added `--files` to standalone `show` and Owner `receipt`. See up to ten changed paths per check, or set `--limit`. Scoped checks list in-scope paths first. Default output and verification rules are unchanged.

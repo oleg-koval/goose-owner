@@ -235,7 +235,40 @@ def run(name, argv, scopes, recheck):
         os.close(lockfd)
 
 
-def show(name, explain=False, verbose=False, limit=None):
+def gate_reason(root, record, live, expected):
+    commit, scopes, digest = expected
+    if record.get("argv_digest") != digest or record.get("scopes", []) != scopes:
+        return "command_or_scope_mismatch"
+    if live["commit"] != commit or record["identity"].get("commit") != commit:
+        return "candidate_commit_mismatch"
+    if (
+        record["identity"].get("head_tree") != live["head_tree"]
+        or record["identity"].get("parts") != live["parts"]
+    ):
+        return "inconsistent_candidate_evidence"
+    # A current receipt can describe a dirty baseline, not the candidate in CI.
+    try:
+        dirty = control.git(
+            root,
+            "--no-optional-locks",
+            "--literal-pathspecs",
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--ignore-submodules=none",
+            "--untracked-files=all",
+            "--",
+            *scopes,
+        )
+        head = control.git(root, "rev-parse", "HEAD").decode().strip()
+    except subprocess.SubprocessError:
+        fail("cannot verify the candidate checkout")
+    if head != commit:
+        return "candidate_commit_mismatch"
+    return "dirty_candidate" if dirty else None
+
+
+def show(name, explain=False, verbose=False, limit=None, *, expected=None):
     safe_name(name)
     root = locate_root()
     path, lock_path = paths(root, name)
@@ -279,6 +312,11 @@ def show(name, explain=False, verbose=False, limit=None):
         result = control.explain_check(record, live_identity, unavailable)
         result["scope_count"] = len(scopes)
         valid = result["current"]
+        if expected and valid:
+            reason = gate_reason(root, record, live_identity, expected)
+            if reason:
+                print("NOT PASS: " + reason)
+                return 1
         if limit:
             current = (
                 control.file_state(root, live_identity) if not unavailable else None
@@ -400,22 +438,37 @@ def main():
     parser = argparse.ArgumentParser(prog="git-receipt")
     sub = parser.add_subparsers(dest="action", required=True)
     for action, help_text in [
+        (
+            "gate",
+            "require a clean candidate and matching pass without running the command",
+        ),
         ("run", "record a new check"),
         ("recheck", "rerun only the same command and scopes"),
     ]:
+        candidate = " --commit SHA" if action == "gate" else ""
         runner = sub.add_parser(
             action,
             allow_abbrev=False,
             help=help_text,
-            usage=f"git-receipt {action} NAME [--scope PATH ...] -- COMMAND [ARG ...]",
+            usage=f"git-receipt {action} NAME{candidate} [--scope PATH ...] -- COMMAND [ARG ...]",
         )
         runner.add_argument("name")
+        if action == "gate":
+            runner.add_argument(
+                "--commit",
+                required=True,
+                help="full expected Git commit ID, e.g. GITHUB_SHA",
+            )
         runner.add_argument(
             "--scope",
             action="append",
             default=[],
             help="literal tracked file or directory from repository root; repeatable",
         )
+    warning = sub.add_parser(
+        "warn", help="report missing or stale evidence without blocking local work"
+    )
+    warning.add_argument("name")
     show_parser = sub.add_parser(
         "show", help="inspect a receipt without rerunning its command"
     )
@@ -436,10 +489,27 @@ def main():
     )
     tokens = sys.argv[1:]
     command = []
-    if tokens and tokens[0] in ("run", "recheck") and "--" in tokens:
+    if tokens and tokens[0] in ("run", "recheck", "gate") and "--" in tokens:
         split = tokens.index("--")
         tokens, command = tokens[:split], tokens[split + 1 :]
     args = parser.parse_args(tokens)
+    if args.action == "warn":
+        if show(args.name):
+            print("WARNING: no current pass. Rerun the check before merging.")
+        return 0
+    if args.action == "gate":
+        if (
+            not command
+            or not command[0]
+            or not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", args.commit)
+        ):
+            parser.error("gate requires a full commit ID and -- COMMAND [ARG ...]")
+        expected = (
+            args.commit,
+            normalize_scopes(args.scope),
+            control.argv_digest(command),
+        )
+        return show(args.name, expected=expected)
     if args.action == "compare":
         return compare(args.base, args.json)
     if args.action in ("run", "recheck"):
