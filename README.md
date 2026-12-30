@@ -69,6 +69,28 @@ Each `--scope` must name a literal path relative to the repository root with at 
 
 Scope limits the comparison, **not** what the command can read or write. Include relevant configuration and dependencies or keep the default. Neither mode checks the runtime environment or ignored files. [Tell us what happened in your repo](https://github.com/oleg-koval/goose-owner/discussions/1).
 
+### Warn locally, check the merge candidate in CI (unreleased)
+
+While editing, run `git receipt warn unit` from a terminal or editor task. A missing, failed or stale check prints a warning and returns 0. Invalid input or a corrupt receipt can still return 2. Use `show` for the usual nonzero status. Neither command reruns a test.
+
+CI needs a stronger answer. A test can pass against a local edit that nobody committed. `gate` requires a current pass for the expected command, scope and full candidate commit ID, with no pending Git changes in scope. It compares arguments without executing them. Even a new commit outside the scope needs its own CI run. Older receipts without a recorded commit need a fresh `run` or `recheck`.
+
+The [Linux job](.github/workflows/checks.yml) runs the tests, runs the demo, then checks the receipt again. To adapt it, keep the command and any `--scope` options in reviewed workflow code. In a Bash step after checkout:
+
+```bash
+set -euo pipefail
+GIT_RECEIPT_STATE="$(mktemp -d)"
+export GIT_RECEIPT_STATE
+policy=(-- python3 -B -m unittest -q tools.test_standalone tools.test_compare)
+./git-receipt run standalone "${policy[@]}"
+python3 -B tools/receipt-demo.py
+./git-receipt gate standalone --commit "$GITHUB_SHA" "${policy[@]}"
+```
+
+Keep both calls in the same job and checkout. Don't cache receipts or accept them from a contributor. A nonzero gate result fails the job. To block merges, require `standalone-linux` in your branch rules and require an up-to-date branch or use a merge queue. The workflow listens for `merge_group` as well as pull requests and pushes. The CLI does not change repository settings.
+
+This catches accidental drift, not malicious code. A test running as the same user can alter the receipt or checker. Protect workflow changes with review, use isolated runners without secrets for untrusted PRs, and keep required checks in trusted infrastructure. Snapshots aren't atomic: temporary edits between reads, ignored files and runtime changes can go unnoticed.
+
 ### Does the base branch already have this fix?
 
 Run these from your topic branch:

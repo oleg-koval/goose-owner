@@ -60,6 +60,102 @@ class StandaloneReceiptTests(unittest.TestCase):
             text=True,
         )
 
+    def head(self):
+        return subprocess.check_output(
+            ["git", "-C", str(self.repo), "rev-parse", "HEAD"], text=True
+        ).strip()
+
+    def test_gate_requires_exact_policy_and_never_executes(self):
+        marker = self.base / "marker"
+        cmd = [
+            "--",
+            sys.executable,
+            "-c",
+            f"from pathlib import Path; Path({str(marker)!r}).touch()",
+        ]
+        gate = ["gate", "unit", "--commit", self.head()]
+        self.assertEqual(self.cli(*gate, *cmd).returncode, 1)
+        self.assertFalse(marker.exists())
+        self.assertEqual(self.cli("run", "unit", *cmd).returncode, 0)
+        marker.unlink()
+        self.assertEqual(self.cli(*gate, *cmd).returncode, 0)
+        self.assertEqual(self.cli(*gate, "--", "true").returncode, 1)
+        self.assertEqual(self.cli(*gate, "--scope", "tracked.txt", *cmd).returncode, 1)
+        self.assertEqual(self.cli(*gate).returncode, 2)
+        self.assertEqual(
+            self.cli("gate", "unit", "--commit", "HEAD", *cmd).returncode, 2
+        )
+        self.assertFalse(marker.exists())
+
+    def test_gate_requires_commit_evidence_and_consistent_tree(self):
+        self.assertEqual(self.cli("run", "unit", "--", "true").returncode, 0)
+        gate = ["gate", "unit", "--commit", self.head(), "--", "true"]
+        path = next(self.state.rglob("*.json"))
+        data = json.loads(path.read_text())
+        data["identity"].pop("commit")
+        path.write_text(json.dumps(data))
+        self.assertEqual(self.cli("show", "unit").returncode, 0)
+        self.assertEqual(self.cli(*gate).returncode, 1)
+        self.assertEqual(self.cli("recheck", "unit", "--", "true").returncode, 0)
+        self.assertEqual(self.cli(*gate).returncode, 0)
+        data = json.loads(path.read_text())
+        data["identity"]["head_tree"] = "0" * 40
+        path.write_text(json.dumps(data))
+        self.assertNotEqual(self.cli(*gate).returncode, 0)
+
+    def test_gate_scoped_edits_and_commit_binding(self):
+        args = ["unit", "--scope", "tracked.txt", "--", "true"]
+
+        def gate(commit):
+            return self.cli("gate", "--commit", commit, *args)
+
+        head = self.head()
+        self.assertEqual(self.cli("run", *args).returncode, 0)
+        (self.repo / "README.md").write_text("outside")
+        self.assertEqual(gate(head).returncode, 0)
+        self.assertEqual(
+            self.cli("gate", "unit", "--commit", head, "--", "true").returncode, 1
+        )
+        (self.repo / "tracked.txt").write_text("changed")
+        self.assertEqual(gate(head).returncode, 1)
+        (self.repo / "tracked.txt").write_text("baseline\n")
+        subprocess.run(
+            [
+                "git",
+                "-C",
+                str(self.repo),
+                "commit",
+                "--allow-empty",
+                "-qm",
+                "new candidate",
+            ],
+            check=True,
+        )
+        self.assertEqual(self.cli("show", "unit").returncode, 0)
+        self.assertEqual(gate(head).returncode, 1)
+        self.assertEqual(gate(self.head()).returncode, 1)
+
+    def test_gate_dirty_baseline_and_warning(self):
+        gate = ["gate", "unit", "--commit", self.head(), "--", "true"]
+        self.assertEqual(self.cli("warn", "unit").returncode, 0)
+        self.assertEqual(self.cli("run", "unit", "--", "true").returncode, 0)
+        (self.repo / "private.txt").write_text("not committed")
+        warning = self.cli("warn", "unit")
+        self.assertEqual(warning.returncode, 0)
+        self.assertIn("WARNING", warning.stdout)
+        self.assertNotIn("private.txt", warning.stdout)
+        self.assertEqual(self.cli("show", "unit").returncode, 1)
+        self.assertEqual(self.cli(*gate).returncode, 1)
+        self.assertEqual(self.cli("run", "unit", "--", "true").returncode, 0)
+        self.assertEqual(self.cli("show", "unit").returncode, 0)
+        self.assertEqual(self.cli(*gate).returncode, 1)
+        (self.repo / "private.txt").unlink()
+        self.assertNotEqual(self.cli("run", "unit", "--", "false").returncode, 0)
+        self.assertEqual(self.cli(*gate[:-1], "false").returncode, 1)
+        next(self.state.rglob("*.json")).write_text("{}")
+        self.assertEqual(self.cli(*gate).returncode, 2)
+        self.assertEqual(self.cli("warn", "unit").returncode, 2)
+
     def test_files_scope_privacy_limit_and_baseline(self):
         odd = "hidden\nname"
         (self.repo / odd).write_text("before")

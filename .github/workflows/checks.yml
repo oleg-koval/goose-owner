@@ -1,5 +1,5 @@
 name: Checks
-on: [push, pull_request]
+on: [push, pull_request, merge_group]
 permissions:
   contents: read
 jobs:
@@ -15,8 +15,13 @@ jobs:
           GIT_CONFIG_GLOBAL: /dev/null
           GIT_CONFIG_NOSYSTEM: '1'
         run: |
+          GIT_RECEIPT_STATE="$(mktemp -d)"
+          export GIT_RECEIPT_STATE
+          # Keep the whole checkout in scope. Never restore receipts from cache.
+          policy=(-- python3 -B -m unittest -q tools.test_standalone tools.test_compare)
+          ./git-receipt run standalone "${policy[@]}"
           python3 -B tools/receipt-demo.py
-          python3 -B -m unittest -q tools.test_standalone tools.test_compare
+          ./git-receipt gate standalone --commit "$GITHUB_SHA" "${policy[@]}"
   test:
     runs-on: macos-15
     timeout-minutes: 15

@@ -119,6 +119,7 @@ def snapshot(root, scopes=()):
     return root, {
         "fingerprint": aggregate.hexdigest(),
         "head_tree": tree,
+        "commit": commit,
         "parts": parts,
     }
 
