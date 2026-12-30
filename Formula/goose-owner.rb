@@ -1,8 +1,8 @@
 class GooseOwner < Formula
   desc "Git-aware check receipts and engineering workflows for Goose CLI"
   homepage "https://github.com/oleg-koval/goose-owner"
-  url "https://github.com/oleg-koval/goose-owner/releases/download/v0.4.0/goose-owner-0.4.0.zip"
-  sha256 "50391cc3fb8be6c34fb45b64be1b4c44a9235272d9cf3cdf60a305f3d9c88786"
+  url "https://github.com/oleg-koval/goose-owner/releases/download/v0.5.0/goose-owner-0.5.0.zip"
+  sha256 "7a577bbdf40999bd79ba8bc10ebc3fa03465fad0058adb5c428c2d1b6078e8e0"
   license "Apache-2.0"
 
   depends_on :macos
@@ -43,7 +43,12 @@ class GooseOwner < Formula
       assert_equal "PASS", shell_output("#{bin}/git-receipt show unit").strip
       system bin/"git-receipt", "run", "focused", "--scope", "input", "--", "/usr/bin/true"
       system bin/"git-receipt", "compare", "--base", "main"
+      sha = shell_output("git rev-parse HEAD").strip
+      gate = "#{bin}/git-receipt gate unit --commit #{sha} -- /usr/bin/true"
+      assert_equal "PASS", shell_output(gate).strip
       (testpath/"project/edit").write "draft"
+      assert_match "WARNING", shell_output("#{bin}/git-receipt warn unit")
+      assert_match "fingerprint_changed", shell_output(gate, 1)
       assert_match "fingerprint_changed", shell_output("#{bin}/git-receipt show unit --explain", 1)
       assert_match "PASS (scoped: 1)", shell_output("#{bin}/git-receipt show focused")
       assert_match '"path": "edit"', shell_output("#{bin}/git-receipt show unit --files", 1)
