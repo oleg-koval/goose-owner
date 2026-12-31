@@ -10,6 +10,11 @@ Use a fictional example, not personal task data.
 
 ### Where does the current workflow fall short?
 
-### What outcome would demonstrate success?
+### Acceptance criteria
+
+<!-- List each observable result as a separate bullet. -->
+- [ ]
+
+### Permissions and dependencies
 
 Note any permissions, network access or model usage that would be needed.

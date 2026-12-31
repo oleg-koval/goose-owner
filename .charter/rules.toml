@@ -1,0 +1,13 @@
+version = 1
+
+[[rule]]
+id = "R1"
+section = "Receipts"
+text = "Standalone receipt and comparison tests must pass without a Goose installation."
+enforce = ["check"]
+
+[[rule]]
+id = "R2"
+section = "Contributions"
+text = "Outside pull requests need a local issue and evidence for each acceptance criterion."
+enforce = ["check"]
