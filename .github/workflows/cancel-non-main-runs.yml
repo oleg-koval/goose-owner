@@ -1,0 +1,38 @@
+name: Cancel non-main runs
+
+# On-demand queue cleanup. This also cancels checks for open PRs; use only
+# when those runs are no longer needed.
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  cancel:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ${{ fromJSON('["Linux","X64","fleet-i5-sync"]') }}
+    steps:
+      - name: Cancel active non-main workflow runs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CURRENT_RUN: ${{ github.run_id }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Collect every page before cancelling so pagination cannot shift as
+          # runs change state. Unknown branch identities are left untouched.
+          gh api --paginate --slurp 'repos/{owner}/{repo}/actions/runs?per_page=100' \
+            > "$RUNNER_TEMP/all-runs.json"
+          jq --arg current "$CURRENT_RUN" '[.[].workflow_runs[] | select(.status != "completed" and (.head_branch | type == "string" and length > 0) and .head_branch != "main" and (.id | tostring) != $current) | {id, name, head_branch, status}]' \
+            "$RUNNER_TEMP/all-runs.json" > "$RUNNER_TEMP/cancel-runs.json"
+          jq -r '.[] | "\(.id) \(.head_branch) \(.name) (\(.status))"' "$RUNNER_TEMP/cancel-runs.json"
+          failed=0
+          while IFS= read -r id; do
+            if ! gh run cancel "$id"; then
+              echo "::error::Could not cancel run $id"
+              failed=1
+            fi
+          done < <(jq -r '.[].id' "$RUNNER_TEMP/cancel-runs.json")
+          exit "$failed"
