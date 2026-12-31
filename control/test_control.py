@@ -41,6 +41,15 @@ class ControlTest(unittest.TestCase):
             input=stdin,
         )
 
+    def test_recall_trailing_space(self):
+        self.repo = self.repo.rename(self.root / "repo ")
+        admitted = self.cli("admit", "t", "p", "--cwd", self.repo)
+        self.assertEqual(admitted.returncode, 0)
+        self.assertEqual(self.cli("recall", "t").returncode, 0)
+        recalled = self.cli("recall", "--cwd", self.repo)
+        self.assertEqual(recalled.returncode, 0)
+        self.assertEqual(json.loads(recalled.stdout)["task"], "t")
+
     def test_private_files(self):
         self.verifying()
         (self.repo / "secret.txt").write_text("a")
