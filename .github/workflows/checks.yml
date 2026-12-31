@@ -10,6 +10,16 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           persist-credentials: false
+      - name: Check Charter mappings and run receipt and governance tests
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL https://github.com/oleg-koval/charter/releases/download/v0.2.54/charter-x86_64-unknown-linux-musl.tar.gz -o charter.tar.gz
+          echo 'eb0a13a7894b7704e1e2d5c59088e15c167739379045d514a1446c1834abed4f  charter.tar.gz' | sha256sum -c -
+          tar xzf charter.tar.gz charter
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/charter" doctor
+          "$RUNNER_TEMP/charter" check
+          node --test tests/contributor-governance.test.mjs
       - name: Test standalone receipts without Goose
         env:
           GIT_CONFIG_GLOBAL: /dev/null

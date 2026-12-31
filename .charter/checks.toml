@@ -1,0 +1,11 @@
+[[check]]
+id = "standalone"
+rules = ["R1"]
+run = "python3 -B -m unittest -q tools.test_standalone tools.test_compare"
+output = "exit"
+
+[[check]]
+id = "governance"
+rules = ["R2"]
+run = "node --test tests/contributor-governance.test.mjs"
+output = "exit"

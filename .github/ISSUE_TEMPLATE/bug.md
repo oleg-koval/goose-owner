@@ -17,3 +17,8 @@ Goose Owner release or commit, macOS version, `goose --version`, `/usr/bin/pytho
 ### Expected and actual results
 
 Include the exit code and a minimal redacted excerpt. For receipts, what changed since the last check?
+
+### Acceptance criteria
+
+<!-- List each observable result as a separate bullet before submitting a fix. -->
+- [ ]
