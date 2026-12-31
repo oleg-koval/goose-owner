@@ -389,7 +389,9 @@ def branch(root):
 def recall(data, tid, cwd):
     if tid is None:
         try:
-            root = git(cwd, "rev-parse", "--show-toplevel").decode().strip()
+            root = os.fsdecode(
+                git(cwd, "rev-parse", "--show-toplevel").removesuffix(b"\n")
+            )
         except (OSError, subprocess.SubprocessError):
             root = None
         matches = [
