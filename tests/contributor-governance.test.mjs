@@ -155,3 +155,15 @@ test("reports commits by another author", async () => {
   const calls = await runGate({ commits: [{ author: { login: "someone-else" } }, { author: null }] });
   assert.match(calls.created[0], /`someone-else`, `an unlinked git identity`/);
 });
+
+test('fenced examples cannot hide later criteria or supply fake bullets', async () => {
+  for (const fence of ['```', '~~~~']) {
+    const issue = { body: [
+      '### Acceptance criteria', '- Tests pass', `${fence}sh`, '# command example',
+      '- not a criterion', fence, '- Docs updated', '### Notes', '- ignored',
+    ].join('\r\n') };
+    assert.deepEqual(governance.extractAcceptanceCriteria(issue.body), ['Tests pass', 'Docs updated']);
+    const incomplete = await runGate({ issue, body: goodBody.split('#### Criterion: Docs')[0] });
+    assert.match(incomplete.failures[0], /Docs updated/);
+  }
+});

@@ -35,8 +35,24 @@ function linkedIssue(body, owner, repo) {
   return match ? Number(match[1]) : undefined;
 }
 
+// Preserve line positions so evidence can include literal command output.
+function markdownOutsideFences(lines) {
+  let fence;
+  return lines.map((line) => {
+    if (fence) {
+      const marker = line.trim();
+      if (marker.startsWith(fence) && [...marker].every((ch) => ch === fence[0])) fence = undefined;
+      return '';
+    }
+    const opening = /^\s*(`{3,}|~{3,})/.exec(line);
+    if (!opening) return line;
+    fence = opening[1];
+    return '';
+  });
+}
+
 function extractAcceptanceCriteria(body) {
-  const text = stripComments(body);
+  const text = markdownOutsideFences(stripComments(body).split(/\r?\n/)).join('\n');
   const header = /^#{1,6}[ \t]+acceptance criteria[ \t]*\r?$/im.exec(text);
   if (!header) return [];
   const rest = text.slice(header.index + header[0].length);
@@ -50,20 +66,23 @@ function extractAcceptanceCriteria(body) {
 
 function missingEvidence(criteria, pullRequestBody) {
   const lines = stripComments(pullRequestBody).split(/\r?\n/);
+  const markdown = markdownOutsideFences(lines);
   return criteria.filter((criterion) => {
-    const start = lines.findIndex((line) => {
+    const start = markdown.findIndex((line) => {
       const heading = /^#{2,6}\s+criterion:(.*)$/i.exec(line);
       return heading && heading[1].trim() === criterion;
     });
     if (start === -1) return true;
-    const rest = lines.slice(start + 1);
-    // A `# comment` inside a fenced command is evidence, not the next section.
-    const end = rest.findIndex((line, index) => (
-      /^#{1,6}\s/.test(line) && rest.slice(0, index).filter((prior) => /^\s*```/.test(prior)).length % 2 === 0
-    ));
-    const block = (end === -1 ? rest : rest.slice(0, end)).join('\n');
-    const evidence = /^\s*evidence:([\s\S]*)$/im.exec(block);
-    return !evidence || !evidence[1].trim();
+    for (let i = start + 1; i < markdown.length; i++) {
+      if (/^#{1,6}\s/.test(markdown[i])) return true;
+      if (!/^\s*evidence:/i.test(markdown[i])) continue;
+      if (markdown[i].replace(/^\s*evidence:/i, '').trim()) return false;
+      for (let j = i + 1; j < lines.length; j++) {
+        if (/^#{1,6}\s/.test(markdown[j])) return true;
+        if (lines[j].trim()) return false;
+      }
+    }
+    return true;
   });
 }
 
