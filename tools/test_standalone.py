@@ -96,6 +96,22 @@ class StandaloneReceiptTests(unittest.TestCase):
         self.assertIn("runtime_missing", self.cli("show", "unit").stdout)
         self.assertEqual(self.cli(*gate, *flags, *command).returncode, 1)
 
+    def test_blank_runtime_is_missing(self):
+        marker = self.base / "probe"
+        args = ["--runtime", "TOOL", "--", "touch", str(marker)]
+        self.env["RECEIPT_RUNTIME_TOOL"] = "v1"
+        self.assertEqual(self.cli("run", "unit", *args).returncode, 0)
+        marker.unlink()
+        for blank in ("", " \t"):
+            self.env["RECEIPT_RUNTIME_TOOL"] = blank
+            for action in ("run", "recheck"):
+                self.assertEqual(self.cli(action, "unit", *args).returncode, 2)
+                self.assertFalse(marker.exists())
+            for action in ("show", "warn"):
+                self.assertIn("runtime_missing", self.cli(action, "unit").stdout)
+            gate = self.cli("gate", "unit", "--commit", self.head(), *args)
+            self.assertEqual(gate.returncode, 1)
+
     def test_runtime_validation(self):
         marker = self.base / "side-effect"
         for flags in [
