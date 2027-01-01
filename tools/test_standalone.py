@@ -65,6 +65,59 @@ class StandaloneReceiptTests(unittest.TestCase):
             ["git", "-C", str(self.repo), "rev-parse", "HEAD"], text=True
         ).strip()
 
+    def test_runtime_contract(self):
+        flags = ["--runtime", "PYTHON", "--runtime", "IMAGE"]
+        command = ["--", "true"]
+        gate = ["gate", "unit", "--commit", self.head()]
+        self.env.update(
+            RECEIPT_RUNTIME_PYTHON="private-version", RECEIPT_RUNTIME_IMAGE="build42"
+        )
+        self.assertEqual(self.cli("run", "unit", *flags, *command).returncode, 0)
+        state = next(self.state.rglob("*.json"))
+        self.assertNotIn("private-version", state.read_text())
+        self.env["UNRELATED_CACHE"] = "changed"
+        self.assertEqual(
+            self.cli(*gate, *flags[2:], *flags[:2], *command).returncode, 0
+        )
+        self.assertEqual(self.cli(*gate, *command).returncode, 1)
+        self.assertEqual(self.cli("recheck", "unit", *command).returncode, 2)
+        self.env["RECEIPT_RUNTIME_PYTHON"] = "updated"
+        info = self.cli("show", "unit", "--explain")
+        self.assertEqual(info.returncode, 1)
+        self.assertEqual(json.loads(info.stdout)["reason"], "runtime_changed")
+        self.assertNotIn("updated", info.stdout)
+        self.assertEqual(self.cli(*gate, *flags, *command).returncode, 1)
+        warning = self.cli("warn", "unit")
+        self.assertEqual(warning.returncode, 0)
+        self.assertIn("runtime_changed", warning.stdout)
+        self.assertEqual(self.cli("recheck", "unit", *flags, *command).returncode, 0)
+        self.assertEqual(self.cli(*gate, *flags, *command).returncode, 0)
+        del self.env["RECEIPT_RUNTIME_IMAGE"]
+        self.assertIn("runtime_missing", self.cli("show", "unit").stdout)
+        self.assertEqual(self.cli(*gate, *flags, *command).returncode, 1)
+
+    def test_runtime_validation(self):
+        marker = self.base / "side-effect"
+        for flags in [
+            ["--runtime", "PATH"],
+            ["--runtime", "bad name"],
+            ["--runtime", "A", "--runtime", "A"],
+        ]:
+            self.env["RECEIPT_RUNTIME_A"] = "v1"
+            self.env.pop("RECEIPT_RUNTIME_PATH", None)
+            self.assertEqual(
+                self.cli("run", "unit", *flags, "--", "touch", str(marker)).returncode,
+                2,
+            )
+            self.assertFalse(marker.exists())
+        self.assertEqual(self.cli("run", "unit", "--", "true").returncode, 0)
+        self.assertEqual(
+            self.cli(
+                "gate", "unit", "--commit", self.head(), "--runtime", "A", "--", "true"
+            ).returncode,
+            1,
+        )
+
     def test_gate_requires_exact_policy_and_never_executes(self):
         marker = self.base / "marker"
         cmd = [

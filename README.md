@@ -67,7 +67,27 @@ git receipt recheck focused --scope src --scope tests -- python3 -B -m unittest 
 
 Each `--scope` must name a literal path relative to the repository root with at least one tracked file. No globs or exclusions. The private receipt saves the paths. `show` labels scoped results and `--explain` reports `scope_count` (zero means the whole checkout), without printing the paths. A scoped fingerprint covers committed entries, tracked and staged changes, and nonignored untracked files within those paths. `head_tree` still identifies the whole committed tree, so it can change while a scoped check stays current.
 
-Scope limits the comparison, **not** what the command can read or write. Include relevant configuration and dependencies or keep the default. Neither mode checks the runtime environment or ignored files. [Tell us what happened in your repo](https://github.com/oleg-koval/goose-owner/discussions/1).
+Scope limits the comparison, **not** what the command can read or write. Include relevant configuration and dependencies or keep the default. Neither mode automatically checks runtime versions or ignored files. [Tell us what happened in your repo](https://github.com/oleg-koval/goose-owner/discussions/1).
+
+### Check a runtime version (unreleased)
+
+A clean checkout can still run a different Python. Supply a fresh value from the environment that runs the test, not a version cached when the shell started:
+
+```bash
+with_python() {
+  version=$(python3 --version) || return 2
+  RECEIPT_RUNTIME_PYTHON="$version" ./git-receipt "$@"
+}
+with_python run unit --runtime PYTHON -- python3 -B -m unittest discover
+with_python show unit --explain
+with_python warn unit
+with_python recheck unit --runtime PYTHON -- python3 -B -m unittest discover
+with_python gate unit --commit "$(git rev-parse HEAD)" --runtime PYTHON -- python3 -B -m unittest discover
+```
+
+Repeat `--runtime LABEL` for additional non-secret inputs. Labels use uppercase ASCII letters, digits and underscores, start with a letter and have at most 48 characters. Supply `RECEIPT_RUNTIME_LABEL` each time. Run the wrapper **inside** the container if the test runs there. `show` and `warn` read the declared labels from the receipt. Missing or changed values make an otherwise current pass stale (`runtime_missing` or `runtime_changed`). Only `run` can replace the policy. `recheck` reruns the same command with the same labels and fresh values. `gate` requires the same labels and values without executing probes.
+
+The CLI stores labels and a combined digest, not raw values. Never supply secrets. This checks caller-provided values, not the actual executable, hidden dependencies or changes during a run. Recompute the values before every check. Older clients cannot read runtime-bound passes. Checks without `--runtime` keep their existing behavior.
 
 ### Warn locally, check the merge candidate in CI
 

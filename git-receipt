@@ -148,7 +148,53 @@ def snapshot(root, scopes):
         return None, None, "checkout_unavailable"
 
 
-def run(name, argv, scopes, recheck):
+def runtime_keys(keys):
+    if (
+        not isinstance(keys, list)
+        or not all(
+            isinstance(k, str) and re.fullmatch(r"[A-Z][A-Z0-9_]{0,47}", k)
+            for k in keys
+        )
+        or len(set(keys)) != len(keys)
+    ):
+        fail("runtime labels must be unique uppercase identifiers (1-48 characters)")
+    return sorted(keys)
+
+
+def runtime_digest(keys):
+    # The caller supplies fresh labels from the test environment. Never run probes.
+    values = [os.environ.get("RECEIPT_RUNTIME_" + k, "") for k in keys]
+    if not all(v.strip() for v in values):
+        return None
+    return control.argv_digest([json.dumps(list(zip(keys, values)))])
+
+
+def policy_digest(argv, keys):
+    # NUL cannot occur in an argv element. Older clients must not silently
+    # recheck a runtime-bound pass as an ordinary checkout-only receipt.
+    return control.argv_digest(["\0runtime", *keys, "\0", *argv] if keys else argv)
+
+
+def runtime_reason(record):
+    if "runtime" not in record:
+        return None
+    binding = record["runtime"]
+    if not isinstance(binding, dict):
+        fail("invalid runtime declaration")
+    keys = runtime_keys(binding["keys"])
+    if (
+        not keys
+        or keys != binding["keys"]
+        or not re.fullmatch("[0-9a-f]{64}", binding["digest"])
+    ):
+        fail("invalid runtime declaration")
+    current = runtime_digest(keys)
+    if current is None:
+        return "runtime_missing"
+    return "runtime_changed" if current != binding["digest"] else None
+
+
+def run(name, argv, scopes, recheck, keys):
     safe_name(name)
     if not argv or any(not isinstance(arg, str) or "\0" in arg for arg in argv):
         fail("run requires a non-empty command after --")
@@ -156,12 +202,21 @@ def run(name, argv, scopes, recheck):
     path, lock_path = paths(root, name)
     lockfd = locked(lock_path)
     try:
-        digest = control.argv_digest(argv)
+        digest = policy_digest(argv, keys)
+        runtime = runtime_digest(keys) if keys else None
+        if keys and runtime is None:
+            fail("set each declared RECEIPT_RUNTIME_<LABEL> before running")
         if recheck:
             try:
                 prior = json.loads(path.read_text(encoding="utf-8"))
             except FileNotFoundError:
                 fail("no prior run for this checkout and name")
+            if isinstance(prior, dict):
+                runtime_reason(prior)
+                if prior.get("runtime", {}).get("keys", []) != keys:
+                    fail(
+                        "runtime labels differ from the previous run; use run to replace it"
+                    )
             if (
                 not isinstance(prior, dict)
                 or prior.get("argv_digest") != digest
@@ -184,6 +239,8 @@ def run(name, argv, scopes, recheck):
             "outcome": "running",
             "time": int(time.time()),
         }
+        if keys:
+            record["runtime"] = {"keys": keys, "digest": runtime}
         save(path, record)
         if reason:
             record["outcome"] = "snapshot_failed_before_run"
@@ -221,6 +278,8 @@ def run(name, argv, scopes, recheck):
                 "time": int(time.time()),
             }
         )
+        if keys and outcome == "passed":
+            record["outcome"] = "runtime_passed"
         save(path, record)
         if outcome != "passed":
             if after_reason:
@@ -236,7 +295,9 @@ def run(name, argv, scopes, recheck):
 
 
 def gate_reason(root, record, live, expected):
-    commit, scopes, digest = expected
+    commit, scopes, digest, keys = expected
+    if keys != record.get("runtime", {}).get("keys", []):
+        return "runtime_policy_mismatch"
     if record.get("argv_digest") != digest or record.get("scopes", []) != scopes:
         return "command_or_scope_mismatch"
     if live["commit"] != commit or record["identity"].get("commit") != commit:
@@ -284,6 +345,7 @@ def show(name, explain=False, verbose=False, limit=None, *, expected=None):
             fail("receipt is unreadable or corrupt: " + str(exc))
         if not isinstance(record, dict) or record.get("outcome") not in {
             "running",
+            "runtime_passed",
             "passed",
             "command_failed",
             "timeout",
@@ -295,6 +357,10 @@ def show(name, explain=False, verbose=False, limit=None, *, expected=None):
             fail("invalid receipt")
         scopes = normalize_scopes(record.get("scopes", []))
         absolute, live_identity, unavailable = snapshot(root, scopes)
+        if record["outcome"] in ("runtime_passed", "passed"):
+            if (record["outcome"] == "runtime_passed") != ("runtime" in record):
+                fail("inconsistent runtime declaration")
+            record["outcome"] = "passed"
         passed = record["outcome"] == "passed"
         saved = record.get("identity")
         if (
@@ -311,6 +377,9 @@ def show(name, explain=False, verbose=False, limit=None, *, expected=None):
             unavailable = "checkout_unavailable"
         result = control.explain_check(record, live_identity, unavailable)
         result["scope_count"] = len(scopes)
+        mismatch = runtime_reason(record)
+        if mismatch and result["current"]:
+            result.update(current=False, reason=mismatch)
         valid = result["current"]
         if expected and valid:
             reason = gate_reason(root, record, live_identity, expected)
@@ -450,9 +519,16 @@ def main():
             action,
             allow_abbrev=False,
             help=help_text,
-            usage=f"git-receipt {action} NAME{candidate} [--scope PATH ...] -- COMMAND [ARG ...]",
+            usage=f"git-receipt {action} NAME{candidate} [--scope PATH ...] [--runtime LABEL ...] -- COMMAND [ARG ...]",
         )
         runner.add_argument("name")
+        runner.add_argument(
+            "--runtime",
+            action="append",
+            default=[],
+            metavar="LABEL",
+            help="bind a non-secret RECEIPT_RUNTIME_LABEL value; repeatable",
+        )
         if action == "gate":
             runner.add_argument(
                 "--commit",
@@ -504,17 +580,23 @@ def main():
             or not re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", args.commit)
         ):
             parser.error("gate requires a full commit ID and -- COMMAND [ARG ...]")
+        keys = runtime_keys(args.runtime)
         expected = (
             args.commit,
             normalize_scopes(args.scope),
-            control.argv_digest(command),
+            policy_digest(command, keys),
+            keys,
         )
         return show(args.name, expected=expected)
     if args.action == "compare":
         return compare(args.base, args.json)
     if args.action in ("run", "recheck"):
         return run(
-            args.name, command, normalize_scopes(args.scope), args.action == "recheck"
+            args.name,
+            command,
+            normalize_scopes(args.scope),
+            args.action == "recheck",
+            runtime_keys(args.runtime),
         )
     return show(args.name, args.explain, args.verbose, control.file_limit(parser, args))
 
