@@ -76,7 +76,7 @@ A clean checkout can still run a different Python. Supply a fresh value from the
 ```bash
 with_python() {
   version=$(python3 --version) || return 2
-  RECEIPT_RUNTIME_PYTHON="$version" ./git-receipt "$@"
+  RECEIPT_RUNTIME_PYTHON="$version" git-receipt "$@"
 }
 with_python run unit --runtime PYTHON -- python3 -B -m unittest discover
 with_python show unit --explain
