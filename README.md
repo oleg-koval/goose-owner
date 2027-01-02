@@ -26,7 +26,7 @@ Goose Owner is a separate engineering profile for the Goose CLI. It records the 
 
 The standalone CLI runs on macOS and Linux with Git and Python 3.9+. The full Goose Owner profile still requires macOS. Try `python3 -B tools/receipt-demo.py` from the extracted folder to run a [temporary example](https://oleg-koval.github.io/goose-owner/#standalone) without touching your project.
 
-From the [verified ZIP](#verify-the-download), keep `git-receipt` beside the `control` directory. Add the extracted folder to your PATH, then switch to a trusted Git repository with at least one commit. For example, in a Python project with unittest tests:
+From the [verified ZIP](#verify-the-download), keep `git-receipt` beside the `control` directory. From inside the verified `goose-owner-0.6.0` folder, run `export PATH="$PWD:$PATH"` to put its absolute path ahead of older copies for this shell. Then switch to a trusted Git repository with at least one commit. For example, in a Python project with unittest tests:
 
 ```bash
 git-receipt run unit -- python3 -B -m unittest discover
@@ -71,7 +71,7 @@ Scope limits the comparison, **not** what the command can read or write. Include
 
 ### Check a runtime version
 
-A clean checkout can still run a different Python. Supply a fresh value from the environment that runs the test, not a version cached when the shell started:
+Use v0.6.0 or later throughout. If you downloaded the ZIP, [put its directory first on PATH](#receipts-without-goose) before changing repositories. A clean checkout can still run a different Python. Supply a fresh value from the environment that runs the test, not a version cached when the shell started:
 
 ```bash
 with_python() {
