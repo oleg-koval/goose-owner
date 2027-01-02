@@ -26,7 +26,9 @@ Goose Owner is a separate engineering profile for the Goose CLI. It records the 
 
 The standalone CLI runs on macOS and Linux with Git and Python 3.9+. The full Goose Owner profile still requires macOS. Try `python3 -B tools/receipt-demo.py` from the extracted folder to run a [temporary example](https://oleg-koval.github.io/goose-owner/#standalone) without touching your project.
 
-From the [verified ZIP](#verify-the-download), keep `git-receipt` beside the `control` directory. Add the extracted folder to your PATH, then switch to a trusted Git repository with at least one commit. For example, in a Python project with unittest tests:
+[Verify and extract the ZIP](#verify-the-download). Keep `git-receipt` beside the `control` directory. If the full path contains `:`, move the whole folder to a path without colons first. The shell treats colons as separators in `PATH`.
+
+Inside `goose-owner-0.6.0`, run `export PATH="$PWD:$PATH"` to put this version ahead of older copies for this shell. Switch to a trusted Git repository with at least one commit. Check that `command -v git-receipt` points to the extracted executable before running a test. For example, in a Python project with unittest tests:
 
 ```bash
 git-receipt run unit -- python3 -B -m unittest discover
@@ -69,14 +71,14 @@ Each `--scope` must name a literal path relative to the repository root with at 
 
 Scope limits the comparison, **not** what the command can read or write. Include relevant configuration and dependencies or keep the default. Neither mode automatically checks runtime versions or ignored files. [Tell us what happened in your repo](https://github.com/oleg-koval/goose-owner/discussions/1).
 
-### Check a runtime version (unreleased)
+### Check a runtime version
 
-A clean checkout can still run a different Python. Supply a fresh value from the environment that runs the test, not a version cached when the shell started:
+Use v0.6.0 or later throughout. If you downloaded the ZIP, [put its directory first on PATH](#receipts-without-goose) before changing repositories. A clean checkout can still run a different Python. Supply a fresh value from the environment that runs the test, not a version cached when the shell started:
 
 ```bash
 with_python() {
   version=$(python3 --version) || return 2
-  RECEIPT_RUNTIME_PYTHON="$version" ./git-receipt "$@"
+  RECEIPT_RUNTIME_PYTHON="$version" git-receipt "$@"
 }
 with_python run unit --runtime PYTHON -- python3 -B -m unittest discover
 with_python show unit --explain
@@ -144,13 +146,13 @@ For an optional fresh installation, install stock Goose CLI first. Review `$(bre
 
 ## Verify the download
 
-Download **both** `goose-owner-0.5.0.zip` and `goose-owner-0.5.0.zip.sha256` from [v0.5.0](https://github.com/oleg-koval/goose-owner/releases/tag/v0.5.0), not GitHub’s automatic source archives. In the folder containing both files, run:
+Download **both** `goose-owner-0.6.0.zip` and `goose-owner-0.6.0.zip.sha256` from [v0.6.0](https://github.com/oleg-koval/goose-owner/releases/tag/v0.6.0), not GitHub’s automatic source archives. In the folder containing both files, run:
 
 ```bash
-shasum -a 256 -c goose-owner-0.5.0.zip.sha256 && unzip goose-owner-0.5.0.zip
+shasum -a 256 -c goose-owner-0.6.0.zip.sha256 && unzip goose-owner-0.6.0.zip
 ```
 
-On Linux, use `sha256sum -c goose-owner-0.5.0.zip.sha256` before extracting. Expect `goose-owner-0.5.0.zip: OK`. Stop on any mismatch. This checks file integrity, not the identity of the publisher. Open the extracted `goose-owner-0.5.0` folder for the demo.
+On Linux, use `sha256sum -c goose-owner-0.6.0.zip.sha256` before extracting. Expect `goose-owner-0.6.0.zip: OK`. Stop on any mismatch. This checks file integrity, not the identity of the publisher. Open the extracted `goose-owner-0.6.0` folder for the demo.
 
 ## Try the demo
 
