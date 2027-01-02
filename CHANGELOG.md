@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 · 2027-01-02
 
-- Standalone receipts can now check explicitly declared runtime inputs with `--runtime LABEL`. Checkout-only checks remain the default.
+- Standalone receipts can now check explicitly declared runtime inputs with `--runtime LABEL`. Checkout-only checks remain the default. (#8)
+- Fixed task recall for worktree paths ending in whitespace. (#7)
 
 ## 0.5.0 · 2026-12-30
 

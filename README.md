@@ -69,7 +69,7 @@ Each `--scope` must name a literal path relative to the repository root with at 
 
 Scope limits the comparison, **not** what the command can read or write. Include relevant configuration and dependencies or keep the default. Neither mode automatically checks runtime versions or ignored files. [Tell us what happened in your repo](https://github.com/oleg-koval/goose-owner/discussions/1).
 
-### Check a runtime version (unreleased)
+### Check a runtime version
 
 A clean checkout can still run a different Python. Supply a fresh value from the environment that runs the test, not a version cached when the shell started:
 
@@ -144,13 +144,13 @@ For an optional fresh installation, install stock Goose CLI first. Review `$(bre
 
 ## Verify the download
 
-Download **both** `goose-owner-0.5.0.zip` and `goose-owner-0.5.0.zip.sha256` from [v0.5.0](https://github.com/oleg-koval/goose-owner/releases/tag/v0.5.0), not GitHub’s automatic source archives. In the folder containing both files, run:
+Download **both** `goose-owner-0.6.0.zip` and `goose-owner-0.6.0.zip.sha256` from [v0.6.0](https://github.com/oleg-koval/goose-owner/releases/tag/v0.6.0), not GitHub’s automatic source archives. In the folder containing both files, run:
 
 ```bash
-shasum -a 256 -c goose-owner-0.5.0.zip.sha256 && unzip goose-owner-0.5.0.zip
+shasum -a 256 -c goose-owner-0.6.0.zip.sha256 && unzip goose-owner-0.6.0.zip
 ```
 
-On Linux, use `sha256sum -c goose-owner-0.5.0.zip.sha256` before extracting. Expect `goose-owner-0.5.0.zip: OK`. Stop on any mismatch. This checks file integrity, not the identity of the publisher. Open the extracted `goose-owner-0.5.0` folder for the demo.
+On Linux, use `sha256sum -c goose-owner-0.6.0.zip.sha256` before extracting. Expect `goose-owner-0.6.0.zip: OK`. Stop on any mismatch. This checks file integrity, not the identity of the publisher. Open the extracted `goose-owner-0.6.0` folder for the demo.
 
 ## Try the demo
 

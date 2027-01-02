@@ -1,8 +1,8 @@
 class GooseOwner < Formula
   desc "Git-aware check receipts and engineering workflows for Goose CLI"
   homepage "https://github.com/oleg-koval/goose-owner"
-  url "https://github.com/oleg-koval/goose-owner/releases/download/v0.5.0/goose-owner-0.5.0.zip"
-  sha256 "7a577bbdf40999bd79ba8bc10ebc3fa03465fad0058adb5c428c2d1b6078e8e0"
+  url "https://github.com/oleg-koval/goose-owner/releases/download/v0.6.0/goose-owner-0.6.0.zip"
+  sha256 "8640e8d80ca88207eda7e977f8a6f7ebbe58819ef362447ba35aa7171ba760bd"
   license "Apache-2.0"
 
   depends_on :macos
